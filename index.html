@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escuela de Natación Mantarrayas</title>
+<meta name="description" content="Clases de natación para niños, jóvenes y adultos en Aranjuez (Medellín) y Bello. Inscríbete en línea.">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a href="#inicio" class="brand"><img src="assets/logo.png" alt=""><span>Mantarrayas</span></a>
+    <button class="menu-btn" aria-label="Abrir menú" aria-expanded="false">☰</button>
+    <nav class="nav">
+      <a href="#niveles">Niveles</a>
+      <a href="#sedes">Sedes</a>
+      <a href="#valores">Valores</a>
+      <a href="#contacto">Contacto</a>
+      <a href="#inscripcion" class="btn btn-red btn-sm">Inscríbete</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section id="inicio" class="hero">
+  <div class="wrap hero-in">
+    <div class="hero-text">
+      <p class="eyebrow">Escuela de Natación · Aranjuez y Bello</p>
+      <h1>Aprende a nadar con <span>Mantarrayas</span></h1>
+      <p class="lead">Clases para niños desde los 4 años, jóvenes y adultos. Grupos por nivel, entrenadores cercanos y un proceso claro de un nivel al siguiente.</p>
+      <div class="hero-cta">
+        <a href="#inscripcion" class="btn btn-red">Inscribirme ahora</a>
+        <a href="#sedes" class="btn btn-ghost">Ver sedes y horarios</a>
+      </div>
+      <ul class="hero-facts">
+        <li><strong>8</strong> clases por nivel</li>
+        <li><strong>2</strong> sedes</li>
+        <li><strong>4+</strong> años en adelante</li>
+      </ul>
+    </div>
+    <img class="hero-logo" src="assets/logo.png" alt="Logo Escuela de Natación Mantarrayas">
+  </div>
+  <svg class="wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true"><path d="M0,40 C240,80 480,0 720,40 C960,80 1200,0 1440,40 L1440,80 L0,80 Z"/></svg>
+</section>
+
+<section id="niveles" class="section">
+  <div class="wrap">
+    <h2 class="title">Nuestros niveles</h2>
+    <p class="subtitle">Cada nivel dura 8 clases. Al final, el entrenador evalúa y el alumno pasa al siguiente nivel o lo refuerza.</p>
+    <h3 class="group">Ambientación (niños)</h3>
+    <div class="cards">
+      <article class="card"><span class="tag">4 y 5 años</span><h4>Pulpitos</h4><p>Primer contacto con la piscina: juegos, confianza y hábitos de higiene.</p></article>
+      <article class="card"><span class="tag">6 y 7 años</span><h4>Pingüinos</h4><p>Flotación en diferentes posiciones y primeros desplazamientos con patada.</p></article>
+      <article class="card"><span class="tag">8 y 9 años</span><h4>Ranas</h4><p>Flotación sin ayuda, patrón respiratorio y patada estable.</p></article>
+      <article class="card"><span class="tag">10 años o más</span><h4>Tiburones</h4><p>Mantenerse a flote y desplazarse en agua profunda, listos para los niveles técnicos.</p></article>
+    </div>
+    <h3 class="group">Técnicos y adultos</h3>
+    <div class="cards">
+      <article class="card card-blue"><span class="tag">Niños y jóvenes</span><h4>Niveles 1 a 8</h4><p>Técnica de los cuatro estilos, resistencia y preparación para festivales.</p></article>
+      <article class="card card-blue"><span class="tag">18 años o más</span><h4>Adultos 1 a 8</h4><p>Desde cero o para mejorar técnica. Grupos según tu nivel.</p></article>
+      <article class="card card-blue"><span class="tag">Adultos</span><h4>Hidroaeróbicos</h4><p>Ejercicio en el agua de bajo impacto para mantenerse activo.</p></article>
+    </div>
+  </div>
+</section>
+
+<section id="sedes" class="section section-alt">
+  <div class="wrap">
+    <h2 class="title">Sedes y horarios</h2>
+    <div class="sedes" id="sedes-list"></div>
+  </div>
+</section>
+
+<section id="valores" class="section">
+  <div class="wrap valores">
+    <div>
+      <h2 class="title">Valores</h2>
+      <p class="subtitle" id="valores-nota"></p>
+      <div class="price-row">
+        <div class="price"><span>Inscripción</span><strong id="v-insc"></strong><small>al inscribirse</small></div>
+        <div class="price"><span>Nivel (8 clases)</span><strong id="v-nivel"></strong><small>a más tardar el primer día</small></div>
+      </div>
+    </div>
+    <div class="pay-box">
+      <h3>Datos de pago</h3>
+      <p id="pago-datos"></p>
+      <h3>Debes traer</h3>
+      <ul class="checks"><li>Traje de baño de licra</li><li>Gorro de natación</li><li>Chanclas</li><li>Gafas (opcional)</li></ul>
+    </div>
+  </div>
+</section>
+
+<section id="inscripcion" class="section section-alt">
+  <div class="wrap">
+    <h2 class="title">Formulario de inscripción</h2>
+    <p class="subtitle">Completa los pasos. Tu avance se guarda en este dispositivo por si necesitas salir y volver.</p>
+    <div class="form-shell">
+      <aside class="steps" id="steps"></aside>
+      <form id="form" class="panel" novalidate>
+        <div class="progress"><div id="bar"></div></div>
+        <p class="step-count" id="step-count"></p>
+
+        <fieldset data-step="0">
+          <legend>Sede y nivel</legend>
+          <div class="field"><label>Sede *</label>
+            <div class="choices" id="sede-choices"></div></div>
+          <div class="grid2">
+            <div class="field"><label for="nivel">Nivel a matricular *</label><select id="nivel" name="nivel" required><option value="">Selecciona…</option></select></div>
+            <div class="field"><label for="horario">Horario *</label><select id="horario" name="horario" required><option value="">Primero elige el nivel</option></select></div>
+          </div>
+          <div class="field"><label>¿Es la primera vez que entrena con nosotros? *</label>
+            <div class="choices"><label class="choice"><input type="radio" name="nuevo" value="Sí" required><span>Sí, es nuevo</span></label><label class="choice"><input type="radio" name="nuevo" value="No"><span>No, ya estaba en el club</span></label></div></div>
+          <p class="hint">¿No sabes qué nivel elegir? Escríbenos por WhatsApp y te orientamos.</p>
+        </fieldset>
+
+        <fieldset data-step="1" hidden>
+          <legend>Datos del alumno</legend>
+          <div class="grid2">
+            <div class="field"><label for="tipoDoc">Tipo de documento *</label><select id="tipoDoc" name="tipoDoc" required><option value="">Selecciona…</option><option>Registro civil</option><option>Tarjeta de identidad</option><option>Cédula</option><option>Cédula de extranjería o PPT</option><option>Pasaporte</option></select></div>
+            <div class="field"><label for="documento">Número de documento *</label><input id="documento" name="documento" inputmode="numeric" required></div>
+            <div class="field"><label for="nombres">Nombres *</label><input id="nombres" name="nombres" required autocomplete="off"></div>
+            <div class="field"><label for="apellidos">Apellidos *</label><input id="apellidos" name="apellidos" required autocomplete="off"></div>
+            <div class="field"><label for="nacimiento">Fecha de nacimiento *</label><input id="nacimiento" name="nacimiento" type="date" required><small id="edad-txt" class="hint"></small></div>
+            <div class="field"><label for="genero">Género *</label><select id="genero" name="genero" required><option value="">Selecciona…</option><option>Femenino</option><option>Masculino</option><option>Otro / Prefiero no decir</option></select></div>
+            <div class="field"><label for="barrio">Barrio de residencia *</label><input id="barrio" name="barrio" required></div>
+            <div class="field"><label for="fuente">¿Cómo se enteró del club?</label><select id="fuente" name="fuente"><option value="">Selecciona…</option><option>Recomendación de un amigo o familiar</option><option>Instagram</option><option>Facebook</option><option>Ya estaba en el club</option><option>Otro</option></select></div>
+          </div>
+        </fieldset>
+
+        <fieldset data-step="2" hidden>
+          <legend>Acudiente y contacto</legend>
+          <p class="hint" id="acu-hint">Si el alumno es mayor de edad, escribe su propio nombre.</p>
+          <div class="grid2">
+            <div class="field"><label for="acudiente">Nombre del acudiente *</label><input id="acudiente" name="acudiente" required></div>
+            <div class="field"><label for="parentesco">Parentesco</label><select id="parentesco" name="parentesco"><option value="">Selecciona…</option><option>Madre</option><option>Padre</option><option>Otro familiar</option><option>Es el mismo alumno</option></select></div>
+            <div class="field"><label for="whatsapp">WhatsApp *</label><input id="whatsapp" name="whatsapp" type="tel" inputmode="numeric" placeholder="300 000 0000" required></div>
+            <div class="field"><label for="correo">Correo electrónico</label><input id="correo" name="correo" type="email"></div>
+          </div>
+        </fieldset>
+
+        <fieldset data-step="3" hidden>
+          <legend>Salud</legend>
+          <div class="grid2">
+            <div class="field"><label for="eps">EPS o Sisbén *</label><input id="eps" name="eps" required></div>
+            <div class="field"><label for="salud">Condición médica, alergias o lesiones</label><input id="salud" name="salud" placeholder="Ninguna"></div>
+          </div>
+          <div class="field"><label for="f_doc">Copia del documento de identidad *</label><input id="f_doc" name="f_doc" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo 5 MB.</small></div>
+          <div class="field"><label for="f_eps">Certificado de EPS o Sisbén *</label><input id="f_eps" name="f_eps" type="file" accept="image/*,application/pdf" required><small class="hint">Puedes descargarlo en la página de ADRES.</small></div>
+        </fieldset>
+
+        <fieldset data-step="4" hidden>
+          <legend>Pago de la inscripción</legend>
+          <div class="pay-inline" id="pago-inline"></div>
+          <div class="field"><label for="f_pago">Comprobante de pago *</label><input id="f_pago" name="f_pago" type="file" accept="image/*,application/pdf" required></div>
+        </fieldset>
+
+        <fieldset data-step="5" hidden>
+          <legend>Términos y condiciones</legend>
+          <div class="terms">
+            <p><strong>1. Duración.</strong> Cada nivel tiene 8 clases de 50 minutos (Pulpitos: 40 minutos).</p>
+            <p><strong>2. Asistencia y recuperación.</strong> Si no puedes asistir, avisa con anticipación y presenta excusa médica. Se pueden recuperar hasta 2 clases dentro del mismo nivel, según disponibilidad. Las recuperaciones se piden los viernes por WhatsApp. No hay recuperaciones el día de la evaluación. Terminado el nivel no se reponen clases.</p>
+            <p><strong>3. Clima y situaciones especiales.</strong> Las clases no se cancelan por lluvia, solo por truenos. Pueden aplazarse por problemas con las piscinas o permisos del Inder; se avisará con anticipación.</p>
+            <p><strong>4. Implementos.</strong> Traje de baño de licra, gorro, chanclas y gafas (opcional).</p>
+            <p><strong>5. Normas.</strong> El club no responde por objetos perdidos. Respeto al instructor y compañeros. No se permite correr ni empujar en la piscina.</p>
+            <p><strong>6. Pagos.</strong> Se vende el nivel completo, no clases sueltas. No hay reembolsos por inasistencia, cancelación o retiro. El nivel se paga a más tardar el primer día de clase.</p>
+            <p><strong>7. Competencias.</strong> Para competir por otro club se debe pagar la carta de libertad (300.000 pesos).</p>
+          </div>
+          <label class="check"><input type="checkbox" name="terminos" value="Acepto" required><span>Acepto los términos y condiciones *</span></label>
+          <label class="check"><input type="checkbox" name="datos" value="Autorizo" required><span>Autorizo el tratamiento de los datos personales para fines del club *</span></label>
+          <label class="check"><input type="checkbox" name="imagen" value="Autorizo"><span>Autorizo el uso de fotos y videos del alumno en las redes del club</span></label>
+        </fieldset>
+
+        <fieldset data-step="6" hidden>
+          <legend>Revisa y envía</legend>
+          <dl class="summary" id="summary"></dl>
+        </fieldset>
+
+        <div class="done" id="done" hidden>
+          <div class="done-icon">✓</div>
+          <h3>¡Inscripción recibida!</h3>
+          <p id="done-txt"></p>
+          <a class="btn btn-wa" id="done-wa" target="_blank" rel="noopener">Unirme al grupo / escribir por WhatsApp</a>
+          <button type="button" class="btn btn-ghost" id="again">Inscribir a otro alumno</button>
+        </div>
+
+        <p class="error" id="error" role="alert"></p>
+        <div class="actions" id="actions">
+          <button type="button" class="link" id="clear">Limpiar borrador</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost" id="prev">Anterior</button>
+          <button type="button" class="btn btn-blue" id="next">Siguiente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section id="contacto" class="section contact">
+  <div class="wrap contact-in">
+    <div>
+      <h2 class="title light">¿Tienes preguntas?</h2>
+      <p>Escríbenos a la sede que te queda más cerca.</p>
+    </div>
+    <div class="contact-btns" id="contact-btns"></div>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-in">
+    <img src="assets/logo.png" alt="" width="56">
+    <p>© <span id="year"></span> Escuela de Natación Mantarrayas · Aranjuez y Bello</p>
+  </div>
+</footer>
+
+<a class="wa-float" id="wa-float" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">
+  <svg viewBox="0 0 32 32" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M16 3C9 3 3.4 8.6 3.4 15.6c0 2.2.6 4.4 1.7 6.3L3 29l7.3-2c1.8 1 3.8 1.5 5.8 1.5 7 0 12.6-5.6 12.6-12.6S23 3 16 3zm0 23.2c-1.9 0-3.7-.5-5.3-1.5l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1.1-1.7-1.6-3.6-1.6-5.5C5.3 9.7 10.1 5 16 5s10.6 4.7 10.6 10.6S21.9 26.2 16 26.2zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.3-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.7 5 .8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>
+</a>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

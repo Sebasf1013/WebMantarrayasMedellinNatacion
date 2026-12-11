@@ -6,7 +6,7 @@
 window.MANTARRAYAS = {
   // Pega aquí la URL de tu Apps Script (ver LEEME.md, paso 3).
   // Mientras esté vacía, el formulario funciona en "modo prueba" y no guarda nada.
-  APPS_SCRIPT_URL: "",
+  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbwTeZPQG48hRu5OTjQAinj6P-KQbKxObYFa_yzsWnqPKZLNIMPhT-DsWSiP7U5L0BZFtQ/exec",
 
   periodo: "2027-1",
 

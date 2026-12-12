@@ -77,19 +77,12 @@
 </section>
 
 <section id="valores" class="section">
-  <div class="wrap valores">
-    <div>
-      <h2 class="title">Valores</h2>
-      <p class="subtitle" id="valores-nota"></p>
-      <div class="price-row">
-        <div class="price"><span>Inscripción</span><strong id="v-insc"></strong><small>al inscribirse</small></div>
-        <div class="price"><span>Nivel (8 clases)</span><strong id="v-nivel"></strong><small>a más tardar el primer día</small></div>
-      </div>
-    </div>
-    <div class="pay-box">
-      <h3>Datos de pago</h3>
-      <p id="pago-datos"></p>
-      <h3>Debes traer</h3>
+  <div class="wrap">
+    <h2 class="title">Valores y pago</h2>
+    <p class="subtitle" id="valores-nota"></p>
+    <div class="pagos" id="pagos"></div>
+    <div class="bring">
+      <h3>Debes traer a clase</h3>
       <ul class="checks"><li>Traje de baño de licra</li><li>Gorro de natación</li><li>Chanclas</li><li>Gafas (opcional)</li></ul>
     </div>
   </div>
@@ -149,14 +142,17 @@
             <div class="field"><label for="eps">EPS o Sisbén *</label><input id="eps" name="eps" required></div>
             <div class="field"><label for="salud">Condición médica, alergias o lesiones</label><input id="salud" name="salud" placeholder="Ninguna"></div>
           </div>
-          <div class="field"><label for="f_doc">Copia del documento de identidad *</label><input id="f_doc" name="f_doc" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo 5 MB.</small></div>
-          <div class="field"><label for="f_eps">Certificado de EPS o Sisbén *</label><input id="f_eps" name="f_eps" type="file" accept="image/*,application/pdf" required><small class="hint">Puedes descargarlo en la página de ADRES.</small></div>
+          <div class="docs-new">
+            <div class="field"><label for="f_doc">Copia del documento de identidad *</label><input id="f_doc" name="f_doc" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo 10 MB.</small></div>
+            <div class="field"><label for="f_eps">Certificado de EPS o Sisbén *</label><input id="f_eps" name="f_eps" type="file" accept="image/*,application/pdf" required><small class="hint">Puedes descargarlo en la página de ADRES. Máximo 10 MB.</small></div>
+          </div>
+          <p class="note-ok docs-old" hidden>Como ya estuviste en el club, no necesitas volver a subir el documento ni el certificado de EPS.</p>
         </fieldset>
 
         <fieldset data-step="4" hidden>
           <legend>Pago de la inscripción</legend>
           <div class="pay-inline" id="pago-inline"></div>
-          <div class="field"><label for="f_pago">Comprobante de pago *</label><input id="f_pago" name="f_pago" type="file" accept="image/*,application/pdf" required></div>
+          <div class="field"><label for="f_pago">Comprobante de pago *</label><input id="f_pago" name="f_pago" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo 10 MB.</small></div>
         </fieldset>
 
         <fieldset data-step="5" hidden>

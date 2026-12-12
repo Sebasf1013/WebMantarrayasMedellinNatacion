@@ -5,7 +5,7 @@
  */
 
 const HOJA = 'Inscripciones';
-const CARPETA = 'Inscripciones Mantarrayas';     // carpeta en tu Google Drive
+const CARPETA = 'Inscripciones Mantarrayas';     // en Drive se crea una carpeta por sede: 'Inscripciones Mantarrayas - Sede …'
 const AVISAR_POR_CORREO = true;                  // te llega un correo por cada inscripción
 
 const COLUMNAS = [
@@ -26,7 +26,7 @@ function doPost(e) {
     const hoja = obtenerHoja_();
     const carpeta = obtenerCarpeta_(d);
     const f = d.files || {};
-    const link = k => f[k] ? guardarArchivo_(carpeta, f[k], k) : '';
+    const link = k => f[k] ? guardarArchivo_(carpeta, f[k], k) : (d.nuevo === 'No' && k !== 'f_pago' ? 'Ya registrado (antiguo)' : '');
 
     hoja.appendRow([
       new Date(), d.periodo, d.sedeNombre, d.nivel, d.horario, d.nuevo,
@@ -40,7 +40,7 @@ function doPost(e) {
 
     if (AVISAR_POR_CORREO) {
       MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
-        'Nueva inscripción: ' + d.nombres + ' ' + d.apellidos + ' — ' + d.nivel,
+        'Nueva inscripción ' + d.sedeNombre + ': ' + d.nombres + ' ' + d.apellidos + ' — ' + d.nivel,
         d.sedeNombre + '\n' + d.nivel + ' · ' + d.horario + '\nAcudiente: ' + d.acudiente + '\nWhatsApp: ' + d.whatsapp);
     }
     return json_({ ok: true });
@@ -68,8 +68,9 @@ function obtenerHoja_() {
 }
 
 function obtenerCarpeta_(d) {
-  const raices = DriveApp.getFoldersByName(CARPETA);
-  const raiz = raices.hasNext() ? raices.next() : DriveApp.createFolder(CARPETA);
+  const nombreRaiz = CARPETA + ' - ' + (d.sedeNombre || 'Sin sede');
+  const raices = DriveApp.getFoldersByName(nombreRaiz);
+  const raiz = raices.hasNext() ? raices.next() : DriveApp.createFolder(nombreRaiz);
   const nombre = (d.periodo || '') + ' - ' + d.documento + ' - ' + d.nombres + ' ' + d.apellidos;
   return raiz.createFolder(nombre);
 }

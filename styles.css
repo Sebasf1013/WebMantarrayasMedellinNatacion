@@ -167,3 +167,27 @@ input[type=file]{padding:9px;background:var(--bg2)}
   .steps .step small{display:none}
   .step{min-width:auto;white-space:nowrap}
 }
+
+/* --- v2: pagos por sede, horarios desplegables, documentos --- */
+.pagos{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;align-items:start}
+.pago-card{background:#fff;border:1px solid var(--line);border-top:5px solid var(--red);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.pago-card h3{margin:0 0 12px;font-size:1.7rem;color:var(--navy);text-transform:uppercase}
+.pago-card .price{min-width:140px;padding:14px 16px}
+.pago-card .price strong{font-size:2.1rem}
+.pago-datos{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:16px}
+.pago-datos p{margin:0}
+.qr{width:150px;height:150px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px}
+.bring{margin-top:26px;background:var(--ice);border-radius:var(--radius);padding:18px 22px}
+.bring h3{margin:0 0 6px;color:var(--red);text-transform:uppercase;font-size:1.3rem}
+.bring .checks{display:flex;flex-wrap:wrap;gap:4px 26px}
+.levels{display:flex;flex-direction:column;gap:8px;margin:8px 0 16px}
+.lvl{border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
+.lvl summary{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;cursor:pointer;font-weight:800;color:var(--navy);list-style:none}
+.lvl summary::-webkit-details-marker{display:none}
+.lvl summary small{color:var(--muted);font-weight:700;display:flex;align-items:center;gap:8px}
+.lvl summary small:after{content:"▾";font-size:1rem;color:var(--sky);transition:transform .2s}
+.lvl[open] summary small:after{transform:rotate(180deg)}
+.lvl[open]{background:#fff;border-color:var(--sky)}
+.lvl ul{margin:0;padding:0 14px 12px 32px}
+.lvl li{padding:2px 0}
+.note-ok{background:#eaf8ef;border:1px solid #bfe6cc;color:#1d6b3a;border-radius:10px;padding:12px 14px;font-weight:700}

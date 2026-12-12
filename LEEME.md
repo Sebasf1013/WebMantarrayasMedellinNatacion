@@ -1,45 +1,51 @@
-# Página web Mantarrayas — cómo ponerla en línea
+# Página web Mantarrayas — guía rápida
 
-Todo se hace con la cuenta **fajardojuan321@gmail.com** (Google + GitHub), así la página y los datos quedan a nombre del club.
+Página: https://sebasf1013.github.io/WebMantarrayasMedellinNatacion/
+Cuenta dueña de todo: fajardojuan321@gmail.com (GitHub y Google).
 
 ## Archivos
 
 | Archivo | Para qué sirve |
 | --- | --- |
-| `index.html`, `styles.css`, `app.js` | La página. No hace falta tocarlos. |
-| `config.js` | **Lo que sí vas a editar:** precios, horarios, WhatsApp, cuenta de pago, link del Apps Script. |
-| `assets/` | Logo e ícono. |
-| `apps-script/Code.gs` | Código que guarda las inscripciones en Google Sheets y Drive. |
+| `config.js` | **El que vas a editar:** precios, horarios, datos de pago, QR y links de las hojas de cada sede. |
+| `index.html`, `styles.css`, `app.js` | La página. Normalmente no se tocan. |
+| `logo.png`, `favicon.png` | Logo e ícono. |
+| `qr-aranjuez.png`, `qr-bello.png` | Imágenes de los QR de pago (súbelas con esos nombres exactos). |
+| `Code.gs` | Código de Apps Script que guarda las inscripciones en la hoja de cada sede. |
 
-## Paso 1 — Publicar la página en GitHub Pages (gratis)
+## Una hoja por sede
 
-1. Entra a github.com → **New repository** → nombre: `mantarrayas` → Public → **Create**.
-2. Clic en **uploading an existing file** y arrastra todo el contenido de esta carpeta (no la carpeta, su contenido). **Commit changes**.
-3. Ve a **Settings → Pages** → en *Branch* elige `main` y `/ (root)` → **Save**.
-4. En 1–2 minutos la página queda en `https://TU-USUARIO.github.io/mantarrayas/`.
+Cada sede tiene su propia hoja de cálculo y su propio Apps Script:
 
-## Paso 2 — Crear la hoja donde llegan las inscripciones
+1. Crea la hoja (por ejemplo **Inscripciones Mantarrayas Bello**) → **Extensiones → Apps Script** → pega `Code.gs` → guarda.
+2. **Implementar → Nueva implementación → Aplicación web** · Ejecutar como: Yo · Acceso: Cualquier usuario → Implementar → autoriza.
+3. Copia la URL que termina en `/exec` y pégala en `config.js`, en el `appsScriptUrl` de esa sede.
 
-1. Con la cuenta del club, crea una hoja nueva en sheets.google.com llamada **Inscripciones Mantarrayas**.
-2. Menú **Extensiones → Apps Script**. Borra lo que aparece y pega todo el contenido de `apps-script/Code.gs`. Guarda (ícono de disquete).
+La hoja de Bello puede estar en otra cuenta de Google (por ejemplo, la del encargado de Bello): así las inscripciones y los avisos por correo le llegan solo a él.
 
-## Paso 3 — Conectar la página con la hoja
+Si una sede no tiene `appsScriptUrl`, sus inscripciones van al `APPS_SCRIPT_URL` de respaldo (arriba en `config.js`).
 
-1. En Apps Script: **Implementar → Nueva implementación** → tipo **Aplicación web**.
-   - Ejecutar como: **Yo**
-   - Quién tiene acceso: **Cualquier usuario**
-2. **Implementar** → autoriza los permisos con la cuenta del club (si sale "Google no verificó esta app": *Configuración avanzada → Ir a…*).
-3. Copia la **URL de la aplicación web** (termina en `/exec`).
-4. Abre `config.js` (en GitHub: clic en el archivo → lápiz ✏️) y pégala entre las comillas de `APPS_SCRIPT_URL`. Guarda (**Commit changes**).
+**Si cambias `Code.gs`** en una hoja que ya funciona: **Implementar → Administrar implementaciones → lápiz → Versión: Nueva versión → Implementar**. La URL no cambia.
 
-Listo: cada inscripción crea una fila en la hoja, guarda los archivos en la carpeta **Inscripciones Mantarrayas** de Drive y te llega un correo.
+## Trabajar desde Visual Studio Code
 
-> Mientras `APPS_SCRIPT_URL` esté vacío, el formulario funciona en **modo prueba**: se puede llenar pero no guarda nada.
+Primera vez:
+1. Instala **Git** si VS Code lo pide (en Mac aparece un aviso para instalar las herramientas de desarrollo: acepta).
+2. En VS Code: **Ctrl/Cmd + Shift + P** → escribe **Git: Clone** → **Clone from GitHub** → inicia sesión con tu cuenta → elige `WebMantarrayasMedellinNatacion` → elige una carpeta → **Open**.
+3. Instala la extensión **Live Server** → clic derecho en `index.html` → **Open with Live Server** para ver la página mientras editas.
 
-## Cambios frecuentes (todos en `config.js`)
+Cada vez que hagas cambios:
+1. Edita y guarda (Cmd + S).
+2. Ícono de **Control de código fuente** (ramita, a la izquierda) → escribe un mensaje, por ejemplo "Horarios 2027-1" → **Commit** → **Sync Changes / Push**.
+3. En 1–2 minutos los cambios están en la página publicada.
 
-- **Nuevo periodo:** cambia `periodo: "2027-1"`.
-- **Horarios:** edita la lista `horarios` de cada sede. Si la de Bello queda vacía, el formulario dice que el horario se confirma por WhatsApp.
-- **Precios:** `valores.inscripcion` y `valores.nivel`.
+Si cambiaste algo directamente en github.com, antes de editar en VS Code toca **Sync Changes / Pull** para traer esos cambios.
 
-Si cambias `Code.gs`, vuelve a **Implementar → Administrar implementaciones → Editar → Nueva versión** para que tome los cambios.
+## Cambios frecuentes (todo en `config.js`)
+
+- Nuevo periodo: `periodo: "2027-1"`.
+- Horarios: lista `horarios` de cada sede. Vacía = "te confirmamos por WhatsApp".
+- Precios: `valores` de cada sede.
+- Tamaño máximo de archivos: `maxArchivoMB`.
+
+Cuidado: cada texto va entre comillas y cada elemento de una lista se separa con coma.

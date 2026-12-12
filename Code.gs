@@ -2,6 +2,7 @@
  * Escuela de Natación Mantarrayas — receptor de inscripciones
  * Guarda cada inscripción en la hoja "Inscripciones" y los archivos en Google Drive.
  * Instrucciones de instalación: ver LEEME.md
+ *
  */
 
 const HOJA = 'Inscripciones';

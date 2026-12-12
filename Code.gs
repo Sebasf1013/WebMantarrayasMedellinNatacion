@@ -38,11 +38,11 @@ function doPost(e) {
       '', '', 'Pendiente de verificar', ''
     ]);
 
-    if (AVISAR_POR_CORREO) {
+    if (AVISAR_POR_CORREO) try {
       MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
         'Nueva inscripción ' + d.sedeNombre + ': ' + d.nombres + ' ' + d.apellidos + ' — ' + d.nivel,
         d.sedeNombre + '\n' + d.nivel + ' · ' + d.horario + '\nAcudiente: ' + d.acudiente + '\nWhatsApp: ' + d.whatsapp);
-    }
+    } catch (errCorreo) {}   // si se acaba el cupo diario de correos, la inscripción igual se guarda
     return json_({ ok: true });
   } catch (err) {
     return json_({ ok: false, error: String(err) });

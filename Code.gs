@@ -28,15 +28,21 @@ function doPost(e) {
     const f = d.files || {};
     const link = k => f[k] ? guardarArchivo_(carpeta, f[k], k) : (d.nuevo === 'No' && k !== 'f_pago' ? 'Ya registrado (antiguo)' : '');
 
-    hoja.appendRow([
-      new Date(), d.periodo, d.sedeNombre, d.nivel, d.horario, d.nuevo,
-      d.tipoDoc, "'" + d.documento, d.nombres, d.apellidos, d.nacimiento, d.edad, d.genero, d.barrio,
-      d.acudiente, d.parentesco, "'" + String(d.whatsapp).replace(/\D/g, ''), d.correo,
-      d.eps, d.salud,
-      d.fuente, d.terminos, d.datos, d.imagen,
-      link('f_doc'), link('f_eps'), link('f_pago'),
-      '', '', 'Pendiente de verificar', ''
-    ]);
+    // Se escribe cada dato según el NOMBRE del encabezado (fila 1), no según la posición.
+    // Así puedes agregar columnas propias en cualquier lugar: quedan en blanco para que las llenes.
+    const fila = {
+      'Fecha': new Date(), 'Periodo': d.periodo, 'Sede': d.sedeNombre, 'Nivel': d.nivel, 'Horario': d.horario,
+      'Primera vez': d.nuevo, 'Tipo de documento': d.tipoDoc, 'Documento': "'" + d.documento,
+      'Nombres': d.nombres, 'Apellidos': d.apellidos, 'Fecha de nacimiento': d.nacimiento, 'Edad': d.edad,
+      'Género': d.genero, 'Barrio': d.barrio, 'Acudiente': d.acudiente, 'Parentesco': d.parentesco,
+      'WhatsApp': "'" + String(d.whatsapp).replace(/\D/g, ''), 'Correo': d.correo,
+      'EPS / Sisbén': d.eps, 'Condición médica': d.salud, 'Cómo se enteró': d.fuente,
+      'Acepta términos': d.terminos, 'Autoriza datos': d.datos, 'Autoriza imagen': d.imagen,
+      'Documento (archivo)': link('f_doc'), 'Certificado EPS (archivo)': link('f_eps'),
+      'Comprobante de pago (archivo)': link('f_pago'), 'Estado': 'Pendiente de verificar'
+    };
+    const encabezados = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0];
+    hoja.appendRow(encabezados.map(h => (String(h).trim() in fila) ? fila[String(h).trim()] : ''));
 
     if (AVISAR_POR_CORREO) try {
       MailApp.sendEmail(Session.getEffectiveUser().getEmail(),

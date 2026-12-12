@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
@@ -91,7 +91,7 @@
 <section id="inscripcion" class="section section-alt">
   <div class="wrap">
     <h2 class="title">Formulario de inscripción</h2>
-    <p class="subtitle">Completa los pasos. Tu avance se guarda en este dispositivo por si necesitas salir y volver.</p>
+    <p class="subtitle">Puedes inscribir a varias personas a la vez (por ejemplo, tus hijos y tú). Tu avance se guarda en este dispositivo por si necesitas salir y volver.</p>
     <div class="form-shell">
       <aside class="steps" id="steps"></aside>
       <form id="form" class="panel" novalidate>
@@ -99,63 +99,33 @@
         <p class="step-count" id="step-count"></p>
 
         <fieldset data-step="0">
-          <legend>Sede y nivel</legend>
+          <legend>Sede y contacto</legend>
           <div class="field"><label>Sede *</label>
             <div class="choices" id="sede-choices"></div></div>
+          <p class="hint">Estos son los datos de quien inscribe (el acudiente). Si eres adulto y te inscribes tú, escribe tus propios datos.</p>
           <div class="grid2">
-            <div class="field"><label for="nivel">Nivel a matricular *</label><select id="nivel" name="nivel" required><option value="">Selecciona…</option></select></div>
-            <div class="field"><label for="horario">Horario *</label><select id="horario" name="horario" required><option value="">Primero elige el nivel</option></select></div>
-          </div>
-          <div class="field"><label>¿Es la primera vez que entrena con nosotros? *</label>
-            <div class="choices"><label class="choice"><input type="radio" name="nuevo" value="Sí" required><span>Sí, es nuevo</span></label><label class="choice"><input type="radio" name="nuevo" value="No"><span>No, ya estaba en el club</span></label></div></div>
-          <p class="hint">¿No sabes qué nivel elegir? Escríbenos por WhatsApp y te orientamos.</p>
-        </fieldset>
-
-        <fieldset data-step="1" hidden>
-          <legend>Datos del alumno</legend>
-          <div class="grid2">
-            <div class="field"><label for="tipoDoc">Tipo de documento *</label><select id="tipoDoc" name="tipoDoc" required><option value="">Selecciona…</option><option>Registro civil</option><option>Tarjeta de identidad</option><option>Cédula</option><option>Cédula de extranjería o PPT</option><option>Pasaporte</option></select></div>
-            <div class="field"><label for="documento">Número de documento *</label><input id="documento" name="documento" inputmode="numeric" required></div>
-            <div class="field"><label for="nombres">Nombres *</label><input id="nombres" name="nombres" required autocomplete="off"></div>
-            <div class="field"><label for="apellidos">Apellidos *</label><input id="apellidos" name="apellidos" required autocomplete="off"></div>
-            <div class="field"><label for="nacimiento">Fecha de nacimiento *</label><input id="nacimiento" name="nacimiento" type="date" required><small id="edad-txt" class="hint"></small></div>
-            <div class="field"><label for="genero">Género *</label><select id="genero" name="genero" required><option value="">Selecciona…</option><option>Femenino</option><option>Masculino</option><option>Otro / Prefiero no decir</option></select></div>
+            <div class="field"><label for="acudiente">Nombre completo del acudiente *</label><input id="acudiente" name="acudiente" required></div>
+            <div class="field"><label for="whatsapp">WhatsApp *</label><input id="whatsapp" name="whatsapp" type="tel" inputmode="numeric" placeholder="300 000 0000" required></div>
+            <div class="field"><label for="correo">Correo electrónico</label><input id="correo" name="correo" type="email"></div>
             <div class="field"><label for="barrio">Barrio de residencia *</label><input id="barrio" name="barrio" required></div>
             <div class="field"><label for="fuente">¿Cómo se enteró del club?</label><select id="fuente" name="fuente"><option value="">Selecciona…</option><option>Recomendación de un amigo o familiar</option><option>Instagram</option><option>Facebook</option><option>Ya estaba en el club</option><option>Otro</option></select></div>
           </div>
         </fieldset>
 
+        <fieldset data-step="1" hidden>
+          <legend>Alumnos</legend>
+          <p class="hint">Agrega a cada persona que vas a inscribir: hijos, otros familiares o tú mismo si eres adulto.</p>
+          <div id="alumnos"></div>
+          <button type="button" class="btn btn-ghost add-btn" id="add-alumno">+ Agregar otro alumno</button>
+        </fieldset>
+
         <fieldset data-step="2" hidden>
-          <legend>Acudiente y contacto</legend>
-          <p class="hint" id="acu-hint">Si el alumno es mayor de edad, escribe su propio nombre.</p>
-          <div class="grid2">
-            <div class="field"><label for="acudiente">Nombre del acudiente *</label><input id="acudiente" name="acudiente" required></div>
-            <div class="field"><label for="parentesco">Parentesco</label><select id="parentesco" name="parentesco"><option value="">Selecciona…</option><option>Madre</option><option>Padre</option><option>Otro familiar</option><option>Es el mismo alumno</option></select></div>
-            <div class="field"><label for="whatsapp">WhatsApp *</label><input id="whatsapp" name="whatsapp" type="tel" inputmode="numeric" placeholder="300 000 0000" required></div>
-            <div class="field"><label for="correo">Correo electrónico</label><input id="correo" name="correo" type="email"></div>
-          </div>
+          <legend>Pago de la inscripción</legend>
+          <div class="pay-inline" id="pago-inline"></div>
+          <div class="field"><label for="f_pago">Comprobante de pago *</label><input id="f_pago" name="f_pago" type="file" accept="image/*,application/pdf" required><small class="hint">Un solo comprobante por el total. Foto o PDF, máximo 10 MB.</small></div>
         </fieldset>
 
         <fieldset data-step="3" hidden>
-          <legend>Salud</legend>
-          <div class="grid2">
-            <div class="field"><label for="eps">EPS o Sisbén *</label><input id="eps" name="eps" required></div>
-            <div class="field"><label for="salud">Condición médica, alergias o lesiones</label><input id="salud" name="salud" placeholder="Ninguna"></div>
-          </div>
-          <div class="docs-new">
-            <div class="field"><label for="f_doc">Copia del documento de identidad *</label><input id="f_doc" name="f_doc" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo 10 MB.</small></div>
-            <div class="field"><label for="f_eps">Certificado de EPS o Sisbén *</label><input id="f_eps" name="f_eps" type="file" accept="image/*,application/pdf" required><small class="hint">Puedes descargarlo en la página de ADRES. Máximo 10 MB.</small></div>
-          </div>
-          <p class="note-ok docs-old" hidden>Como ya estuviste en el club, no necesitas volver a subir el documento ni el certificado de EPS.</p>
-        </fieldset>
-
-        <fieldset data-step="4" hidden>
-          <legend>Pago de la inscripción</legend>
-          <div class="pay-inline" id="pago-inline"></div>
-          <div class="field"><label for="f_pago">Comprobante de pago *</label><input id="f_pago" name="f_pago" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo 10 MB.</small></div>
-        </fieldset>
-
-        <fieldset data-step="5" hidden>
           <legend>Términos y condiciones</legend>
           <div class="terms">
             <p><strong>1. Duración.</strong> Cada nivel tiene 8 clases de 50 minutos (Pulpitos: 40 minutos).</p>
@@ -168,20 +138,20 @@
           </div>
           <label class="check"><input type="checkbox" name="terminos" value="Acepto" required><span>Acepto los términos y condiciones *</span></label>
           <label class="check"><input type="checkbox" name="datos" value="Autorizo" required><span>Autorizo el tratamiento de los datos personales para fines del club *</span></label>
-          <label class="check"><input type="checkbox" name="imagen" value="Autorizo"><span>Autorizo el uso de fotos y videos del alumno en las redes del club</span></label>
+          <label class="check"><input type="checkbox" name="imagen" value="Autorizo"><span>Autorizo el uso de fotos y videos de los alumnos en las redes del club</span></label>
         </fieldset>
 
-        <fieldset data-step="6" hidden>
+        <fieldset data-step="4" hidden>
           <legend>Revisa y envía</legend>
-          <dl class="summary" id="summary"></dl>
+          <div id="summary"></div>
         </fieldset>
 
         <div class="done" id="done" hidden>
           <div class="done-icon">✓</div>
           <h3>¡Inscripción recibida!</h3>
           <p id="done-txt"></p>
-          <a class="btn btn-wa" id="done-wa" target="_blank" rel="noopener">Unirme al grupo / escribir por WhatsApp</a>
-          <button type="button" class="btn btn-ghost" id="again">Inscribir a otro alumno</button>
+          <a class="btn btn-wa" id="done-wa" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+          <button type="button" class="btn btn-ghost" id="again">Hacer otra inscripción</button>
         </div>
 
         <p class="error" id="error" role="alert"></p>
@@ -218,7 +188,7 @@
   <svg viewBox="0 0 32 32" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M16 3C9 3 3.4 8.6 3.4 15.6c0 2.2.6 4.4 1.7 6.3L3 29l7.3-2c1.8 1 3.8 1.5 5.8 1.5 7 0 12.6-5.6 12.6-12.6S23 3 16 3zm0 23.2c-1.9 0-3.7-.5-5.3-1.5l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1.1-1.7-1.6-3.6-1.6-5.5C5.3 9.7 10.1 5 16 5s10.6 4.7 10.6 10.6S21.9 26.2 16 26.2zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.3-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.7 5 .8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>
 </a>
 
-<script src="config.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

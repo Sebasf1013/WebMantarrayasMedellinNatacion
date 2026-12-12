@@ -191,3 +191,15 @@ input[type=file]{padding:9px;background:var(--bg2)}
 .lvl ul{margin:0;padding:0 14px 12px 32px}
 .lvl li{padding:2px 0}
 .note-ok{background:#eaf8ef;border:1px solid #bfe6cc;color:#1d6b3a;border-radius:10px;padding:12px 14px;font-weight:700}
+
+/* --- v3: varios alumnos por inscripción --- */
+.alumno{border:1.5px solid var(--line);border-left:5px solid var(--sky);border-radius:12px;padding:16px 18px 4px;margin-bottom:16px;background:#fbfdff}
+.alumno-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.alumno-head h4{margin:0;font-family:"Barlow Condensed";font-size:1.5rem;color:var(--navy);text-transform:uppercase}
+.alumno-head .quitar{color:var(--red)}
+.add-btn{width:100%;border-style:dashed;margin-bottom:6px}
+.sum-alumno{border-top:1px solid var(--line);padding:10px 0}
+.sum-alumno h4{margin:0 0 4px;color:var(--navy);font-size:1.05rem}
+.sum-alumno p{margin:0}
+.sum-total{border-top:2px solid var(--navy);padding-top:12px;margin:8px 0 0;font-size:1.05rem}
+.pay-inline .total{color:var(--red);font-size:1.15rem}

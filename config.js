@@ -22,7 +22,7 @@ window.MANTARRAYAS = {
       whatsappTexto: "333 290 4174",
 
       // URL del Apps Script de la hoja de ARANJUEZ (termina en /exec)
-      appsScriptUrl: "https://script.google.com/macros/s/AKfycbyv34spN_k9d-CgMN3fi6BVMlsDCxEahA8jxrJYH9Do_fK62rw1Bu-SmpK7ErbCVdfd/exec",
+      appsScriptUrl: "https://script.google.com/macros/s/AKfycbwTeZPQG48hRu5OTjQAinj6P-KQbKxObYFa_yzsWnqPKZLNIMPhT-DsWSiP7U5L0BZFtQ/exec",
 
       valores: { inscripcion: 30000, nivel: 130000 },
       pago: {
@@ -30,7 +30,7 @@ window.MANTARRAYAS = {
         cuenta: "377-000071-69",
         llave: "@mantarrayasaranj",
         titular: "Juan Sebastián Fajardo",
-        qr: "qr-aranjuez.png"   // sube la imagen del QR con este nombre
+        qr: "qr-aranjuez.jpg"   // sube la imagen del QR con este nombre
       },
 
       // Horarios por nivel. Cambia esta lista cada periodo.
@@ -61,19 +61,37 @@ window.MANTARRAYAS = {
       whatsappTexto: "315 782 7840",
 
       // URL del Apps Script de la hoja de BELLO (termina en /exec)
-      appsScriptUrl: "",
+      appsScriptUrl: "https://script.google.com/macros/s/AKfycbyv34spN_k9d-CgMN3fi6BVMlsDCxEahA8jxrJYH9Do_fK62rw1Bu-SmpK7ErbCVdfd/exec",
 
       valores: { inscripcion: 30000, nivel: 130000 },   // PENDIENTE confirmar valores de Bello
       pago: {
         banco: "PENDIENTE — Banco y tipo de cuenta",
         cuenta: "PENDIENTE",
-        llave: "",
-        titular: "PENDIENTE",
-        qr: "qr-bello.png"
+        llave: "PENDIENTE",
+        titular: "Juan Camilo Toro",
+        qr: "qr-bello.jpg"
       },
 
       // Si dejas la lista vacía, el formulario dice "te confirmamos el horario por WhatsApp".
-      horarios: {}
+      horarios: {
+        "Pulpitos":       ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
+        "Pingüinos":      ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
+        "Ranas":          ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
+        "Tiburones":      ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
+        "Nivel 1":        ["Sábados 2:00 p. m.", "Domingos 2:00 p. m."],
+        "Nivel 2":        ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
+        "Nivel 3":        ["Domingos 3:00 p. m."],
+        "Nivel 4":        ["Domingos 3:00 p. m."],
+        "Adultos 1":      ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
+        "Adultos 2":      ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
+        "Adultos 3":      ["Sábados 3:00 p. m."],
+        "Adultos 4":      ["Sábados 3:00 p. m."],
+        "Adultos 5":      ["Sábados 3:00 p. m."],
+        "Adultos 6":      ["Sábados 3:00 p. m."],
+        "Adultos 7":      ["Sábados 3:00 p. m."],
+        "Adultos 8":      ["Sábados 3:00 p. m."],
+        "Hidroaeróbicos": ["Domingos 4:00 p. m."]
+      }
     }
   }
 };

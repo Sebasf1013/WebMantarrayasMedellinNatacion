@@ -43,65 +43,155 @@
   menuBtn.addEventListener("click", () => { const o = nav.classList.toggle("open"); menuBtn.setAttribute("aria-expanded", o); });
   $$(".nav a").forEach(a => a.addEventListener("click", () => nav.classList.remove("open")));
 
-  /* ---------- formulario ---------- */
+
+  /* ---------- formulario (varios alumnos por inscripción) ---------- */
   const NIVELES = ["Pulpitos", "Pingüinos", "Ranas", "Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1)), ...Array.from({ length: 8 }, (_, i) => "Adultos " + (i + 1)), "Hidroaeróbicos"];
-  const STEPS = [["Sede y nivel", "Dónde y cuándo"], ["Alumno", "Datos personales"], ["Contacto", "Acudiente"], ["Salud", "EPS y documentos"], ["Pago", "Comprobante"], ["Términos", "Autorizaciones"], ["Resumen", "Revisar y enviar"]];
-  const DRAFT = "mantarrayas_borrador_v1";
-  const form = $("#form"), sets = $$("fieldset", form);
-  let cur = 0, maxReached = 0;
+  const STEPS = [["Contacto", "Sede y acudiente"], ["Alumnos", "Quiénes se inscriben"], ["Pago", "Comprobante"], ["Términos", "Autorizaciones"], ["Resumen", "Revisar y enviar"]];
+  const MAX_ALUMNOS = 6;
+  const DRAFT = "mantarrayas_borrador_v2";
+  const form = $("#form"), sets = $$("fieldset", form), box = $("#alumnos");
+  const files = {};          // archivos leídos en base64, por nombre de campo
+  let cur = 0, maxReached = 0, uid = 0, enviados = new Set();
 
   $("#sede-choices").innerHTML = sedeKeys.map(k => `<label class="choice"><input type="radio" name="sede" value="${k}" required><span>${esc(C.sedes[k].nombre)}<small>${esc(C.sedes[k].ciudad)}</small></span></label>`).join("");
+  const sedeSel = () => C.sedes[form.querySelector('input[name="sede"]:checked')?.value];
 
-  function fillNiveles() {
-    const sede = C.sedes[form.sede.value];
-    const prev = form.nivel.value;
-    const list = sede && Object.keys(sede.horarios).length ? Object.keys(sede.horarios) : NIVELES;
-    form.nivel.innerHTML = `<option value="">Selecciona…</option>` + list.map(n => `<option>${esc(n)}</option>`).join("");
-    if (list.includes(prev)) form.nivel.value = prev;
-    fillHorarios();
+  /* ---- tarjetas de alumno ---- */
+  function alumnoHTML(id) {
+    const n = f => `a${id}_${f}`;
+    return `<article class="alumno" data-id="${id}">
+      <div class="alumno-head"><h4>Alumno <span class="num"></span></h4><button type="button" class="link quitar">Quitar</button></div>
+      <div class="grid2">
+        <div class="field"><label>Nombres *</label><input name="${n("nombres")}" required autocomplete="off"></div>
+        <div class="field"><label>Apellidos *</label><input name="${n("apellidos")}" required autocomplete="off"></div>
+        <div class="field"><label>Tipo de documento *</label><select name="${n("tipoDoc")}" required><option value="">Selecciona…</option><option>Registro civil</option><option>Tarjeta de identidad</option><option>Cédula</option><option>Cédula de extranjería o PPT</option><option>Pasaporte</option></select></div>
+        <div class="field"><label>Número de documento *</label><input name="${n("documento")}" inputmode="numeric" required></div>
+        <div class="field"><label>Fecha de nacimiento *</label><input name="${n("nacimiento")}" type="date" required><small class="hint edad"></small></div>
+        <div class="field"><label>Género *</label><select name="${n("genero")}" required><option value="">Selecciona…</option><option>Femenino</option><option>Masculino</option><option>Otro / Prefiero no decir</option></select></div>
+        <div class="field"><label>Parentesco con el acudiente</label><select name="${n("parentesco")}"><option value="">Selecciona…</option><option>Hijo(a)</option><option>Es el mismo acudiente (adulto)</option><option>Otro familiar</option></select></div>
+        <div class="field"><label>Nivel a matricular *</label><select name="${n("nivel")}" class="sel-nivel" required></select></div>
+        <div class="field"><label>Horario *</label><select name="${n("horario")}" class="sel-horario" required><option value="">Primero elige el nivel</option></select></div>
+        <div class="field"><label>EPS o Sisbén *</label><input name="${n("eps")}" required></div>
+        <div class="field"><label>Condición médica, alergias o lesiones</label><input name="${n("salud")}" placeholder="Ninguna"></div>
+      </div>
+      <div class="field"><label>¿Es la primera vez que entrena con nosotros? *</label>
+        <div class="choices"><label class="choice"><input type="radio" name="${n("nuevo")}" value="Sí" required><span>Sí, es nuevo</span></label><label class="choice"><input type="radio" name="${n("nuevo")}" value="No"><span>No, ya estaba en el club</span></label></div></div>
+      <div class="docs-new grid2">
+        <div class="field"><label>Copia del documento de identidad *</label><input name="${n("f_doc")}" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo ${C.maxArchivoMB || 10} MB.</small></div>
+        <div class="field"><label>Certificado de EPS o Sisbén *</label><input name="${n("f_eps")}" type="file" accept="image/*,application/pdf" required><small class="hint">Se descarga en la página de ADRES.</small></div>
+      </div>
+      <p class="note-ok docs-old" hidden>Como ya estuvo en el club, no necesita volver a subir el documento ni el certificado de EPS.</p>
+    </article>`;
   }
-  function fillHorarios() {
-    const sede = C.sedes[form.sede.value], prev = form.horario.value;
-    const hs = sede && sede.horarios[form.nivel.value];
-    if (!form.nivel.value) { form.horario.innerHTML = `<option value="">Primero elige el nivel</option>`; return; }
+  const cards = () => $$(".alumno", box);
+  const fieldOf = (card, f) => card.querySelector(`[name="a${card.dataset.id}_${f}"]`);
+  const valOf = (card, f) => {
+    if (f === "nuevo") return card.querySelector(`input[name="a${card.dataset.id}_nuevo"]:checked`)?.value || "";
+    return (fieldOf(card, f)?.value || "").trim();
+  };
+
+  function fillNivel(card) {
+    const s = sedeSel(), sel = fieldOf(card, "nivel"), prev = sel.value;
+    const list = s && Object.keys(s.horarios).length ? Object.keys(s.horarios) : NIVELES;
+    sel.innerHTML = `<option value="">Selecciona…</option>` + list.map(x => `<option>${esc(x)}</option>`).join("");
+    if (list.includes(prev)) sel.value = prev;
+    fillHorario(card);
+  }
+  function fillHorario(card) {
+    const s = sedeSel(), nivel = fieldOf(card, "nivel").value, sel = fieldOf(card, "horario"), prev = sel.value;
+    if (!nivel) { sel.innerHTML = `<option value="">Primero elige el nivel</option>`; return; }
+    const hs = s && s.horarios[nivel];
     const opts = hs && hs.length ? hs : ["Por confirmar (te escribimos por WhatsApp)"];
-    form.horario.innerHTML = `<option value="">Selecciona…</option>` + opts.map(h => `<option>${esc(h)}</option>`).join("");
-    if (opts.includes(prev)) form.horario.value = prev; else if (opts.length === 1) form.horario.value = opts[0];
+    sel.innerHTML = `<option value="">Selecciona…</option>` + opts.map(h => `<option>${esc(h)}</option>`).join("");
+    if (opts.includes(prev)) sel.value = prev; else if (opts.length === 1) sel.value = opts[0];
   }
-  function fillPago() {
-    const s = C.sedes[form.sede.value];
-    $("#pago-inline").innerHTML = s
-      ? `<div class="pago-datos"><div><p style="margin:0 0 8px">Paga la inscripción de <strong>${money(s.valores.inscripcion)}</strong> a la cuenta de la <strong>${esc(s.nombre)}</strong> y sube el comprobante. El nivel (${money(s.valores.nivel)}) se paga a más tardar el primer día de clase.</p><p style="margin:0">${pagoHTML(s.pago)}</p></div>${qrHTML(s.pago)}</div>`
-      : `<p style="margin:0">Primero elige la sede en el paso 1.</p>`;
+  function toggleDocs(card) {
+    const antiguo = valOf(card, "nuevo") === "No";
+    card.querySelector(".docs-new").hidden = antiguo;
+    card.querySelector(".docs-old").hidden = !antiguo;
   }
-  function toggleDocs() {
-    const antiguo = form.querySelector('input[name="nuevo"]:checked')?.value === "No";
-    $(".docs-new").hidden = antiguo; $(".docs-old").hidden = !antiguo;
-    form.f_doc.required = form.f_eps.required = !antiguo;
-  }
-  $$('input[name="sede"]').forEach(r => r.addEventListener("change", () => { fillNiveles(); fillPago(); }));
-  $$('input[name="nuevo"]').forEach(r => r.addEventListener("change", toggleDocs));
-  form.nivel.addEventListener("change", fillHorarios);
-
-  function edad() {
-    const v = form.nacimiento.value; if (!v) return null;
+  function edadDe(v) {
+    if (!v) return null;
     const b = new Date(v + "T00:00:00"), t = new Date();
     let e = t.getFullYear() - b.getFullYear();
     if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) e--;
     return e;
   }
-  form.nacimiento.addEventListener("change", () => {
-    const e = edad(); $("#edad-txt").textContent = e != null && e >= 0 ? e + " años" : "";
+  function renumber() {
+    const cs = cards();
+    cs.forEach((c, i) => { c.querySelector(".num").textContent = i + 1; c.querySelector(".quitar").hidden = cs.length === 1; });
+    $("#add-alumno").hidden = cs.length >= MAX_ALUMNOS;
+    fillPago();
+  }
+  function addAlumno(data) {
+    const id = ++uid;
+    box.insertAdjacentHTML("beforeend", alumnoHTML(id));
+    const card = box.lastElementChild;
+    fillNivel(card);
+    if (data) {
+      for (const [k, v] of Object.entries(data)) {
+        if (k === "nuevo") { const r = card.querySelector(`input[name="a${id}_nuevo"][value="${v}"]`); if (r) r.checked = true; continue; }
+        const el = fieldOf(card, k); if (!el) continue;
+        el.value = v; if (k === "nivel") fillHorario(card);
+      }
+      if (data.horario) fieldOf(card, "horario").value = data.horario;
+    }
+    toggleDocs(card);
+    fieldOf(card, "nacimiento").dispatchEvent(new Event("change", { bubbles: true }));
+    renumber();
+    return card;
+  }
+  box.addEventListener("change", e => {
+    const card = e.target.closest(".alumno"); if (!card) return;
+    const name = e.target.name || "";
+    if (name.endsWith("_nivel")) fillHorario(card);
+    if (name.endsWith("_nuevo")) toggleDocs(card);
+    if (name.endsWith("_nacimiento")) { const ed = edadDe(e.target.value); card.querySelector(".edad").textContent = ed != null && ed >= 0 ? ed + " años" : ""; }
+  });
+  box.addEventListener("click", e => {
+    if (!e.target.classList.contains("quitar")) return;
+    const card = e.target.closest(".alumno");
+    $$('input[type="file"]', card).forEach(i => delete files[i.name]);
+    card.remove(); renumber(); saveDraft();
+  });
+  $("#add-alumno").addEventListener("click", () => {
+    const card = addAlumno();
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+    fieldOf(card, "nombres").focus({ preventScroll: true });
   });
 
+  /* ---- pago ---- */
+  function fillPago() {
+    const s = sedeSel(), n = Math.max(cards().length, 1);
+    if (!s) { $("#pago-inline").innerHTML = `<p style="margin:0">Primero elige la sede en el paso 1.</p>`; return; }
+    const total = s.valores.inscripcion * n;
+    $("#pago-inline").innerHTML = `<div class="pago-datos"><div>
+      <p style="margin:0 0 8px">Paga la inscripción de ${n === 1 ? "<strong>1 alumno</strong>" : `<strong>${n} alumnos</strong> (${n} × ${money(s.valores.inscripcion)})`}: <strong class="total">${money(total)}</strong> a la cuenta de la <strong>${esc(s.nombre)}</strong>, y sube el comprobante.</p>
+      <p style="margin:0 0 8px" class="hint">El valor del nivel (${money(s.valores.nivel)} por alumno) se paga a más tardar el primer día de clase.</p>
+      <p style="margin:0">${pagoHTML(s.pago)}</p></div>${qrHTML(s.pago)}</div>`;
+  }
+  $$('input[name="sede"]').forEach(r => r.addEventListener("change", () => { cards().forEach(fillNivel); fillPago(); }));
+
+  /* ---- archivos (base64 para el Apps Script) ---- */
+  form.addEventListener("change", e => {
+    const inp = e.target; if (inp.type !== "file") return;
+    const f = inp.files[0]; delete files[inp.name]; $("#error").textContent = ""; if (!f) return;
+    if (f.size > MAXB) { $("#error").textContent = `Cada archivo debe pesar máximo ${C.maxArchivoMB || 10} MB.`; inp.value = ""; return; }
+    const r = new FileReader();
+    r.onload = () => files[inp.name] = { name: f.name, type: f.type || "application/octet-stream", data: String(r.result).split(",")[1] };
+    r.readAsDataURL(f);
+  });
+
+  /* ---- pasos ---- */
   function renderSteps() {
-    $("#steps").innerHTML = STEPS.map(([t, s], i) => `<div class="step ${i === cur ? "active" : i < maxReached || i < cur ? "ok" : ""}" data-i="${i}"><span class="n">${i < cur ? "✓" : i + 1}</span><span><b>${t}</b><small>${i === cur ? "En curso" : i < cur ? "Listo" : s}</small></span></div>`).join("");
+    $("#steps").innerHTML = STEPS.map(([t, s], i) => `<div class="step ${i === cur ? "active" : i <= maxReached ? "ok" : ""}" data-i="${i}"><span class="n">${i < cur ? "✓" : i + 1}</span><span><b>${t}</b><small>${i === cur ? "En curso" : i < cur ? "Listo" : s}</small></span></div>`).join("");
     $$("#steps .step.ok").forEach(el => el.addEventListener("click", () => go(+el.dataset.i)));
     $("#bar").style.width = ((cur + 1) / STEPS.length * 100) + "%";
     $("#step-count").textContent = `Paso ${cur + 1} de ${STEPS.length}`;
     $("#prev").disabled = cur === 0;
-    $("#next").textContent = cur === STEPS.length - 1 ? "Enviar inscripción" : "Siguiente";
-    $("#next").className = "btn " + (cur === STEPS.length - 1 ? "btn-red" : "btn-blue");
+    const last = cur === STEPS.length - 1;
+    $("#next").textContent = last ? (cards().length > 1 ? `Enviar ${cards().length} inscripciones` : "Enviar inscripción") : "Siguiente";
+    $("#next").className = "btn " + (last ? "btn-red" : "btn-blue");
   }
   function go(i, scroll = true) {
     sets.forEach((f, k) => f.hidden = k !== i); cur = i; maxReached = Math.max(maxReached, i);
@@ -114,65 +204,59 @@
     $$(".invalid", fs).forEach(e => e.classList.remove("invalid"));
     for (const el of $$("input,select", fs)) {
       if (el.closest("[hidden]")) continue;
-      if (el.type === "radio") { if (el.required && !form.querySelector(`input[name="${el.name}"]:checked`)) { msg = msg || "Selecciona una opción en todas las preguntas obligatorias."; } continue; }
-      if (el.type === "file") {
-        const f = el.files[0] || files[el.name];
-        if (el.required && !f) { el.classList.add("invalid"); msg = msg || "Falta adjuntar un archivo."; }
-        else if (el.files[0] && el.files[0].size > MAXB) { el.classList.add("invalid"); msg = `Cada archivo debe pesar máximo ${C.maxArchivoMB || 10} MB.`; }
-        continue;
-      }
+      if (el.type === "radio") { if (el.required && !form.querySelector(`input[name="${el.name}"]:checked`)) msg = msg || "Responde todas las preguntas obligatorias (marcadas con *)."; continue; }
+      if (el.type === "file") { if (el.required && !files[el.name]) { el.classList.add("invalid"); msg = msg || "Falta adjuntar un archivo."; } continue; }
       if (!el.checkValidity()) { el.classList.add("invalid"); msg = msg || (el.type === "checkbox" ? "Debes aceptar las casillas obligatorias." : "Revisa los campos marcados en rojo."); }
     }
-    if (i === 1 && !msg) { const e = edad(); if (e == null || e < 2 || e > 100) { form.nacimiento.classList.add("invalid"); msg = "Revisa la fecha de nacimiento."; } }
-    if (i === 2 && !msg) { const d = form.whatsapp.value.replace(/\D/g, ""); if (d.length < 10) { form.whatsapp.classList.add("invalid"); msg = "El WhatsApp debe tener al menos 10 dígitos."; } }
+    if (i === 0 && !msg && form.whatsapp.value.replace(/\D/g, "").length < 10) { form.whatsapp.classList.add("invalid"); msg = "El WhatsApp debe tener al menos 10 dígitos."; }
+    if (i === 1 && !msg) {
+      for (const c of cards()) { const e = edadDe(valOf(c, "nacimiento")); if (e == null || e < 2 || e > 100) { fieldOf(c, "nacimiento").classList.add("invalid"); msg = "Revisa la fecha de nacimiento."; break; } }
+      const docs = cards().map(c => valOf(c, "documento"));
+      if (!msg && new Set(docs).size !== docs.length) msg = "Hay dos alumnos con el mismo número de documento.";
+    }
     $("#error").textContent = msg; return !msg;
   }
 
-  /* archivos: se leen como base64 para enviarlos al Apps Script */
-  const files = {};
-  $$('input[type="file"]', form).forEach(inp => inp.addEventListener("change", () => {
-    const f = inp.files[0]; delete files[inp.name]; if (!f) return;
-    if (f.size > MAXB) { $("#error").textContent = `Cada archivo debe pesar máximo ${C.maxArchivoMB || 10} MB.`; inp.value = ""; return; }
-    const r = new FileReader();
-    r.onload = () => files[inp.name] = { name: f.name, type: f.type || "application/octet-stream", data: String(r.result).split(",")[1] };
-    r.readAsDataURL(f);
-  }));
-
-  function data() {
-    const d = {};
-    for (const el of form.elements) {
-      if (!el.name || el.type === "file") continue;
-      if (el.type === "radio") { if (el.checked) d[el.name] = el.value; continue; }
-      if (el.type === "checkbox") { d[el.name] = el.checked ? el.value : "No"; continue; }
-      d[el.name] = el.value.trim();
-    }
+  /* ---- datos ---- */
+  const CONTACTO = ["acudiente", "whatsapp", "correo", "barrio", "fuente"];
+  const CAMPOS = ["nombres", "apellidos", "tipoDoc", "documento", "nacimiento", "genero", "parentesco", "nivel", "horario", "eps", "salud", "nuevo"];
+  function contacto() {
+    const d = { sede: form.querySelector('input[name="sede"]:checked')?.value || "" };
+    CONTACTO.forEach(k => d[k] = form.elements[k].value.trim());
+    ["terminos", "datos", "imagen"].forEach(k => d[k] = form.elements[k].checked ? form.elements[k].value : "No");
     return d;
   }
-  const LABELS = { sede: "Sede", nivel: "Nivel", horario: "Horario", nuevo: "Primera vez", tipoDoc: "Tipo de documento", documento: "Documento", nombres: "Nombres", apellidos: "Apellidos", nacimiento: "Nacimiento", genero: "Género", barrio: "Barrio", acudiente: "Acudiente", whatsapp: "WhatsApp", correo: "Correo", eps: "EPS / Sisbén", salud: "Salud" };
+  const alumnoData = c => Object.fromEntries(CAMPOS.map(f => [f, valOf(c, f)]));
+
   function buildSummary() {
-    const d = data(); d.sede = C.sedes[d.sede]?.nombre || ""; const e = edad();
-    let html = Object.entries(LABELS).filter(([k]) => d[k]).map(([k, l]) => `<dt>${l}</dt><dd>${esc(d[k])}${k === "nacimiento" && e != null ? ` (${e} años)` : ""}</dd>`).join("");
-    const keys = d.nuevo === "No" ? ["f_pago"] : ["f_doc", "f_eps", "f_pago"];
-    html += `<dt>Archivos</dt><dd>${keys.map(k => files[k] ? "✓ " + esc(files[k].name) : "✗ falta").join("<br>")}${d.nuevo === "No" ? "<br><small class=\"hint\">Documento y EPS: ya registrados en el club</small>" : ""}</dd>`;
-    $("#summary").innerHTML = html;
+    const d = contacto(), s = C.sedes[d.sede], cs = cards();
+    let h = `<dl class="summary"><dt>Sede</dt><dd>${esc(s?.nombre)}</dd><dt>Acudiente</dt><dd>${esc(d.acudiente)}</dd><dt>WhatsApp</dt><dd>${esc(d.whatsapp)}</dd>${d.correo ? `<dt>Correo</dt><dd>${esc(d.correo)}</dd>` : ""}<dt>Barrio</dt><dd>${esc(d.barrio)}</dd></dl>`;
+    h += cs.map((c, i) => {
+      const a = alumnoData(c), e = edadDe(a.nacimiento), docs = a.nuevo === "No" ? "Ya registrados en el club" : ["f_doc", "f_eps"].map(k => files[`a${c.dataset.id}_${k}`] ? "✓ " + esc(files[`a${c.dataset.id}_${k}`].name) : "✗ falta").join(" · ");
+      return `<div class="sum-alumno"><h4>Alumno ${i + 1}: ${esc(a.nombres)} ${esc(a.apellidos)}</h4><p>${esc(a.tipoDoc)} ${esc(a.documento)} · ${e} años · ${esc(a.genero)}<br><strong>${esc(a.nivel)}</strong> — ${esc(a.horario)} · Primera vez: ${esc(a.nuevo)}<br>EPS: ${esc(a.eps)}${a.salud ? " · Salud: " + esc(a.salud) : ""}<br><small class="hint">Documentos: ${docs}</small></p></div>`;
+    }).join("");
+    h += `<p class="sum-total">Total inscripción: <strong>${money((s?.valores.inscripcion || 0) * cs.length)}</strong> · Comprobante: ${files.f_pago ? "✓ " + esc(files.f_pago.name) : "✗ falta"}</p>`;
+    $("#summary").innerHTML = h;
   }
 
-  /* borrador (solo texto, no archivos) */
-  function saveDraft() { try { localStorage.setItem(DRAFT, JSON.stringify(data())); } catch (e) {} }
+  /* ---- borrador (solo texto, no archivos) ---- */
+  function saveDraft() {
+    try { localStorage.setItem(DRAFT, JSON.stringify({ c: contacto(), a: cards().map(alumnoData) })); } catch (e) {}
+  }
   function loadDraft() {
-    let d; try { d = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {} if (!d) return;
-    if (d.sede) { const r = form.querySelector(`input[name="sede"][value="${d.sede}"]`); if (r) r.checked = true; }
-    fillNiveles(); if (d.nivel) { form.nivel.value = d.nivel; fillHorarios(); }
-    for (const [k, v] of Object.entries(d)) {
-      if (["sede", "nivel"].includes(k)) continue; const el = form.elements[k]; if (!el) continue;
-      if (el instanceof RadioNodeList) { const r = form.querySelector(`input[name="${k}"][value="${v}"]`); if (r) r.checked = true; }
-      else if (el.type === "checkbox") el.checked = v !== "No"; else el.value = v;
-    }
-    form.nacimiento.dispatchEvent(new Event("change"));
+    let d; try { d = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
+    if (!d) { addAlumno(); return; }
+    const r = d.c.sede && form.querySelector(`input[name="sede"][value="${d.c.sede}"]`); if (r) r.checked = true;
+    CONTACTO.forEach(k => { if (d.c[k]) form.elements[k].value = d.c[k]; });
+    (d.a && d.a.length ? d.a : [null]).forEach(a => addAlumno(a));
   }
   form.addEventListener("input", saveDraft); form.addEventListener("change", saveDraft);
-  $("#clear").addEventListener("click", () => { try { localStorage.removeItem(DRAFT); } catch (e) {} form.reset(); Object.keys(files).forEach(k => delete files[k]); fillNiveles(); fillPago(); toggleDocs(); maxReached = 0; go(0); });
 
+  function reset() {
+    form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set();
+    addAlumno(); fillPago(); maxReached = 0;
+  }
+  $("#clear").addEventListener("click", () => { try { localStorage.removeItem(DRAFT); } catch (e) {} reset(); go(0); });
   $("#prev").addEventListener("click", () => cur > 0 && go(cur - 1));
   $("#next").addEventListener("click", async () => {
     if (cur < STEPS.length - 1) { if (validate(cur)) go(cur + 1); return; }
@@ -180,36 +264,42 @@
     await send();
   });
 
+  /* ---- envío: una fila por alumno ---- */
   async function send() {
-    const btn = $("#next"); btn.disabled = true; btn.textContent = "Enviando…";
-    const d = data(); const sede = C.sedes[d.sede];
-    const enviar = d.nuevo === "No" ? { f_pago: files.f_pago } : files;
-    const payload = { ...d, sedeNombre: sede.nombre, edad: edad(), periodo: C.periodo, files: enviar };
-    const url = sede.appsScriptUrl || C.APPS_SCRIPT_URL;
+    const btn = $("#next"), d = contacto(), sede = C.sedes[d.sede], url = sede.appsScriptUrl || C.APPS_SCRIPT_URL, cs = cards();
+    btn.disabled = true; $("#error").textContent = "";
     try {
-      if (url) {
-        const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
-        const j = await res.json(); if (!j.ok) throw new Error(j.error || "Error al guardar");
-      } else {
-        await new Promise(r => setTimeout(r, 700));
-        console.warn("Modo prueba: configura APPS_SCRIPT_URL en config.js para guardar las inscripciones.");
+      for (let i = 0; i < cs.length; i++) {
+        const c = cs[i], a = alumnoData(c);
+        if (enviados.has(a.documento)) continue;
+        btn.textContent = `Enviando ${i + 1} de ${cs.length}…`;
+        const archivos = { f_pago: files.f_pago };
+        if (a.nuevo !== "No") { archivos.f_doc = files[`a${c.dataset.id}_f_doc`]; archivos.f_eps = files[`a${c.dataset.id}_f_eps`]; }
+        const payload = { ...d, ...a, parentesco: a.parentesco, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), periodo: C.periodo, files: archivos };
+        if (url) {
+          const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
+          const j = await res.json(); if (!j.ok) throw new Error(j.error || "Error al guardar");
+        } else {
+          await new Promise(r => setTimeout(r, 500));
+          console.warn("Modo prueba: configura appsScriptUrl en config.js para guardar las inscripciones.");
+        }
+        enviados.add(a.documento);
       }
       try { localStorage.removeItem(DRAFT); } catch (e) {}
-      const nombre = d.nombres.split(" ")[0];
-      $("#done-txt").textContent = `${nombre} quedó inscrito(a) en ${d.nivel} (${d.horario}) en la ${sede.nombre}.` + (url ? " Te confirmaremos por WhatsApp." : " (Modo prueba: esta inscripción no se guardó.)");
-      $("#done-wa").href = wa(sede.whatsapp, `Hola, acabo de inscribir a ${d.nombres} ${d.apellidos} en ${d.nivel} (${d.horario}), ${sede.nombre}.`);
+      const lista = cs.map(c => { const a = alumnoData(c); return `${a.nombres.split(" ")[0]} (${a.nivel}, ${a.horario})`; });
+      $("#done-txt").textContent = `Quedaron inscritos en la ${sede.nombre}: ${lista.join("; ")}.` + (url ? " Te confirmaremos por WhatsApp." : " (Modo prueba: no se guardó.)");
+      $("#done-wa").href = wa(sede.whatsapp, `Hola, acabo de inscribir en la ${sede.nombre} a: ${cs.map(c => { const a = alumnoData(c); return `${a.nombres} ${a.apellidos} (${a.nivel}, ${a.horario})`; }).join("; ")}.`);
       sets.forEach(f => f.hidden = true); $("#actions").hidden = true; $("#done").hidden = false;
       $("#bar").style.width = "100%"; $("#step-count").textContent = "Completado";
       $$("#steps .step").forEach(s => { s.className = "step ok"; s.querySelector(".n").textContent = "✓"; });
     } catch (e) {
-      $("#error").textContent = "No se pudo enviar la inscripción. Revisa tu conexión e inténtalo de nuevo, o escríbenos por WhatsApp.";
-      console.error(e); renderSteps();
+      console.error(e);
+      const ok = enviados.size;
+      $("#error").textContent = (ok ? `Se guardaron ${ok} de ${cs.length} alumnos. ` : "") + "No se pudo terminar el envío. Revisa tu conexión y toca de nuevo Enviar (no se duplicarán los que ya se guardaron), o escríbenos por WhatsApp.";
+      renderSteps();
     } finally { btn.disabled = false; }
   }
-  $("#again").addEventListener("click", () => {
-    form.reset(); Object.keys(files).forEach(k => delete files[k]); fillNiveles(); fillPago(); toggleDocs();
-    $("#done").hidden = true; $("#actions").hidden = false; maxReached = 0; go(0);
-  });
+  $("#again").addEventListener("click", () => { reset(); $("#done").hidden = true; $("#actions").hidden = false; go(0); });
 
-  fillNiveles(); loadDraft(); fillPago(); toggleDocs(); go(0, false);
+  loadDraft(); fillPago(); go(0, false);
 })();

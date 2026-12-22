@@ -537,15 +537,35 @@
     if (!j.ok) { if (/sesi[oó]n/i.test(j.error || "")) { A.token = ""; admLogin(j.error); } throw new Error(j.error); }
     return j;
   }
+  const OJO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const OJO_NO = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A9.6 9.6 0 0 1 12 5c7 0 11 7 11 7a18.6 18.6 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="M1 1l22 22"/></svg>';
   function admLogin(err) {
     const sedes = sedeKeys.filter(urlDe);
     admBody.innerHTML = `<form class="adm-login" id="adm-login">
       <p class="hint">Entra con el usuario y la contraseña de la pestaña <b>Usuarios</b> del Libro Permanente (rol Administrador).</p>
       <div class="field"><label>Sede</label><select name="sede">${sedes.map(k => `<option value="${k}">${esc(C.sedes[k].nombre)}</option>`).join("")}</select></div>
-      <div class="field"><label>Usuario</label><input name="usuario" required autocomplete="username"></div>
-      <div class="field"><label>Contraseña</label><input name="clave" type="password" required autocomplete="current-password"></div>
+      <div class="field"><label>Usuario</label><div id="adm-usr"><select name="usuario" required><option value="">Cargando usuarios…</option></select></div></div>
+      <div class="field"><label>Contraseña</label><div class="pass-wrap"><input name="clave" type="password" required autocomplete="current-password"><button type="button" class="pass-eye" aria-label="Mostrar contraseña" title="Mostrar contraseña">${OJO}</button></div></div>
       <p class="error">${esc(err || (sedes.length ? "" : "Primero configura appsScriptUrl en config.js."))}</p>
       <button class="btn btn-blue" type="submit">Entrar</button></form>`;
+    const fl = $("#adm-login");
+    async function cargarUsuarios() {
+      const k = fl.sede.value, box = $("#adm-usr");
+      box.innerHTML = `<select name="usuario" required><option value="">Cargando usuarios…</option></select>`;
+      try {
+        const j = await (await fetch(urlDe(k) + "?accion=usuarios")).json();
+        if (fl.sede.value !== k) return;
+        if (!j.ok || !j.usuarios || !j.usuarios.length) throw 0;
+        box.innerHTML = `<select name="usuario" required><option value="">Selecciona tu usuario…</option>${j.usuarios.map(u => `<option>${esc(u)}</option>`).join("")}</select>`;
+      } catch (e) { if (fl.sede.value === k) box.innerHTML = `<input name="usuario" required autocomplete="username" placeholder="Escribe tu usuario">`; }
+    }
+    fl.sede.addEventListener("change", cargarUsuarios); cargarUsuarios();
+    fl.querySelector(".pass-eye").addEventListener("click", ev => {
+      const inp = fl.clave, ver = inp.type === "password";
+      inp.type = ver ? "text" : "password";
+      ev.currentTarget.innerHTML = ver ? OJO_NO : OJO;
+      ev.currentTarget.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña");
+    });
     $("#adm-login").addEventListener("submit", async ev => {
       ev.preventDefault();
       const f = ev.target, b = f.querySelector("button"); b.disabled = true; b.textContent = "Entrando…";
@@ -619,14 +639,18 @@
   }
   function admCiclos() {
     const lista = A.datos.ciclos || [];
+    const iAct = lista.map(c => c.activo).lastIndexOf(true);
+    const accion = (c, i) => c.activo ? "" : i > iAct
+      ? `<button type="button" class="btn btn-ghost btn-sm activar" data-id="${esc(c.id)}" data-n="${esc(c.ciclo)}">Activar</button>`
+      : '';
     $("#adm-tab").innerHTML = `<p class="hint">Las inscripciones de la página llegan al ciclo <b>activo</b>. Esta lista es la misma de la pestaña ${esc(C.sedes[A.sede].nombre.replace("Sede ", ""))} de CONFIGURACIÓN APP.</p>
       <div class="adm-scroll"><table class="adm-t"><thead><tr><th>Ciclo</th><th>Libro</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${[...lista].reverse().map(c => `<tr><td><b>${esc(c.ciclo || "—")}</b></td><td><a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir libro</a></td>
-        <td>${c.activo ? '<span class="cupo" style="background:#1fa855">Activo</span>' : '<span class="hint">Inactivo</span>'}</td>
-        <td>${c.activo ? "" : `<button type="button" class="btn btn-ghost btn-sm activar" data-id="${esc(c.id)}" data-n="${esc(c.ciclo)}">Activar</button>`}</td></tr>`).join("")}
+      ${lista.map((c, i) => [c, i]).reverse().map(([c, i]) => `<tr><td><b>${esc(c.ciclo || "—")}</b></td><td><a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir libro</a></td>
+        <td>${c.activo ? '<span class="cupo" style="background:#1fa855">Activo</span>' : `<span class="hint">${i > iAct ? "Inactivo" : "Cerrado"}</span>`}</td>
+        <td>${accion(c, i)}</td></tr>`).join("")}
       </tbody></table></div>
       <div class="adm-nuevo"><h3>Crear un ciclo nuevo</h3>
-        <p class="hint">Se crea un libro nuevo en la misma carpeta y con los mismos editores del ciclo activo, con su pestaña Inscripciones y los horarios copiados del ciclo activo, y se agrega a CONFIGURACIÓN APP.</p>
+        <p class="hint">Se crea un libro nuevo en la misma carpeta del ciclo activo, compartido con quienes editan CONFIGURACIÓN APP y el Libro Permanente, con su pestaña Inscripciones y los horarios copiados del ciclo activo, y se agrega a CONFIGURACIÓN APP.</p>
         <div class="adm-nuevo-row"><label class="field"><span>Nombre del ciclo</span><input id="adm-ciclo" value="${esc(siguienteCiclo(lista))}"></label>
         <label class="check"><input type="checkbox" id="adm-activar"><span>Activarlo ahora (las inscripciones empezarán a llegar a este libro)</span></label>
         <button type="button" class="btn btn-red" id="adm-crear">Crear ciclo</button></div></div>`;

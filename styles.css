@@ -274,3 +274,9 @@ select:disabled{background:var(--bg2);color:var(--muted);cursor:not-allowed}
 .adm-nuevo-row{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
 .adm-nuevo-row .field{margin:0;min-width:160px}
 .adm-nuevo-row .check{margin:0 0 10px}
+
+/* contraseña con ojito */
+.pass-wrap{position:relative}
+.pass-wrap input{padding-right:52px;width:100%}
+.pass-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;cursor:pointer;color:#5b6b8c;display:flex;border-radius:8px}
+.pass-eye:hover{color:#13307a;background:#eef2fb}

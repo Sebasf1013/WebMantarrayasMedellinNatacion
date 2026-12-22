@@ -1,5 +1,5 @@
 /**
- * Escuela de Natación Mantarrayas — Apps Script de la página web (versión 5)
+ * Escuela de Natación Mantarrayas — Apps Script de la página web (versión 6 · con ciclos desde el panel)
  * Va pegado en la hoja de inscripciones de CADA sede. Hace cinco cosas:
  *  1. Guarda cada inscripción en la pestaña "Inscripciones" y los archivos en Google Drive.
  *  2. Le entrega a la página los horarios, costos y datos de pago, que viven en el Libro Permanente de la sede.
@@ -7,8 +7,11 @@
  *  4. Cuenta los cupos por horario y no deja pasar del máximo.
  *  5. Permite a los administradores (pestaña "Usuarios" del Libro Permanente) editar horarios, costos y datos.
  *
- * SOLO HAY QUE LLENAR CONFIG_APP (abajo). Todo lo demás se configura desde la página (botón Administrador)
- * o en las pestañas Web_Horarios, Web_Costos y Web_General del Libro Permanente.
+ * SOLO HAY QUE LLENAR CONFIG_APP (abajo), UNA VEZ. Este script es el "motor" de la sede: su URL no cambia nunca.
+ * Las inscripciones van al libro del CICLO ACTIVO (columna "Activo" = Sí en CONFIGURACIÓN APP).
+ * Cambiar de periodo = agregar la fila del ciclo nuevo con el ID de una hoja en blanco, marcarla "Sí" y la anterior "No".
+ * Horarios: pestaña Web_Horarios del libro del ciclo activo (se copia sola del ciclo anterior).
+ * Costos y datos de pago: pestañas Web_Costos y Web_General del Libro Permanente.
  */
 
 // ===================== LLENA ESTO =====================
@@ -28,6 +31,8 @@ const CARPETA = 'Inscripciones Mantarrayas';   // en Drive se crea una carpeta p
 const AVISAR_POR_CORREO = true;
 const CACHE_MINUTOS = 60;                      // memoria de la lista de alumnos antiguos
 const ESTADOS_SIN_CUPO = ['retirado', 'anulado', 'cancelado', 'no asistio'];
+const LISTA_ESTADOS = ['Pendiente de verificar', 'Confirmado', 'Anulado', 'Retirado'];
+const LISTA_EVALUACION = ['P', 'R', 'C'];   // P = Pasa · R = Repite · C = Cancela
 const T_HORARIOS = 'Web_Horarios', T_COSTOS = 'Web_Costos', T_GENERAL = 'Web_General';
 
 // Columnas de la pestaña "Inscripciones". Los datos se escriben buscando el NOMBRE de la columna,
@@ -39,7 +44,7 @@ const COLUMNAS = [
   'Grupo poblacional', 'Comuna',
   'Cómo se enteró', 'Acepta términos', 'Autoriza datos',
   'Documento (archivo)', 'Certificado EPS (archivo)', 'Fecha certificado EPS', 'Comprobante de pago (archivo)',
-  'Pago inicial', 'Cuánto pagó', 'Cuánto debe', 'Estado', 'Nivel que pasa', 'Observaciones'
+  'Pago inicial', 'Cuánto pagó', 'Cuánto debe', 'Estado', 'Confirmar por WhatsApp', 'Evaluación', 'Observaciones'
 ];
 // Otros nombres aceptados para algunas columnas (por si cambian los encabezados)
 const ALIAS = {
@@ -48,7 +53,8 @@ const ALIAS = {
   'Documento': ['numero de identidad del alumno', 'numero de documento'],
   'Abreviación': ['abreviacion', 'siglas', 'siglas del nivel'],
   'Cuánto pagó': ['cuanto pago'], 'Cuánto debe': ['cuanto debe'],
-  'Grupo poblacional': ['grupo poblacional del alumno'], 'Comuna': ['comuna donde vive el alumno']
+  'Grupo poblacional': ['grupo poblacional del alumno'], 'Comuna': ['comuna donde vive el alumno'],
+  'Evaluación': ['nivel que pasa', 'evaluacion']
 };
 
 const NIVELES = ['Pulpitos', 'Pingüinos', 'Ranas', 'Tiburones',
@@ -63,6 +69,7 @@ function doGet(e) {
   try {
     if (p.accion === 'config') { const c = leerConfig_(); c.conteo = contarCupos_(obtenerHoja_(), c.periodo); return json_({ ok: true, config: c }); }
     if (p.accion === 'buscar') return json_(buscarNivel_(p));
+    if (p.accion === 'usuarios') return json_({ ok: true, usuarios: usuariosAdmin_() });
     if (p.accion === 'cupos') return json_({ ok: true, conteo: contarCupos_(obtenerHoja_(), p.periodo || leerConfig_().periodo) });
     return json_({ ok: true, mensaje: 'Página Mantarrayas — sede ' + CONFIG_APP.pestana + ' activa' });
   } catch (err) { return json_({ ok: false, error: String(err.message || err) }); }
@@ -76,6 +83,7 @@ function doPost(e) {
     if (d.accion === 'login') return json_(login_(d));
     if (d.accion === 'admin') return json_(adminDatos_(d));
     if (d.accion === 'guardar') return json_(guardar_(d));
+    if (d.accion === 'ciclo') return json_(cicloAccion_(d));
     return json_(inscribir_(d));
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err) });
@@ -114,7 +122,7 @@ function inscribir_(d) {
   const pagoLink = f.f_pago ? guardarArchivo_(carpeta, f.f_pago, 'comprobante') : '';
 
   const fila = {
-    'Fecha': new Date(), 'Periodo': cfg.periodo, 'Sede': d.sedeNombre, 'Nivel': d.nivel, 'Horario': d.horario,
+    'Fecha': new Date(), 'Periodo': "'" + cfg.periodo, 'Sede': d.sedeNombre, 'Nivel': d.nivel, 'Horario': d.horario,
     'Abreviación': fila_h ? fila_h.abrev : '', 'Primera vez este año': d.tipo === 'este_anio' ? 'No' : 'Sí',
     'Tipo de alumno': antiguo ? 'Antiguo' : 'Nuevo', 'Tipo de documento': d.tipoDoc, 'Documento': "'" + d.documento,
     'Nombres': d.nombres, 'Apellidos': d.apellidos, 'Fecha de nacimiento': d.nacimiento, 'Edad': d.edad,
@@ -126,6 +134,8 @@ function inscribir_(d) {
     'Fecha certificado EPS': epsFecha, 'Comprobante de pago (archivo)': pagoLink, 'Estado': 'Pendiente de verificar'
   };
   escribirFila_(hoja, fila);
+  try { enlaceConfirmar_(hoja, d); } catch (e) {}
+  try { actualizarOcupacion_(cfg); } catch (e) {}
 
   if (AVISAR_POR_CORREO) try {
     MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
@@ -133,6 +143,44 @@ function inscribir_(d) {
       d.sedeNombre + '\n' + d.nivel + ' · ' + d.horario + '\nAcudiente: ' + d.acudiente + '\nWhatsApp: ' + d.whatsapp);
   } catch (errCorreo) {}
   return { ok: true };
+}
+
+// Columna "Confirmar por WhatsApp": un enlace que abre WhatsApp con el mensaje de confirmación ya escrito.
+function enlaceConfirmar_(hoja, d) {
+  const col = columnaDe_(hoja, 'Confirmar por WhatsApp', true);
+  let tel = soloDigitos_(d.whatsapp); if (tel.length === 10) tel = '57' + tel;
+  if (!tel) return;
+  const acudiente = String(d.acudiente || '').trim().split(/\s+/)[0] || '';
+  const sede = String(d.sedeNombre || '').replace(/^sede\s+/i, '');
+  const msg = 'Hola ' + acudiente + ', te saludamos de la Escuela de Natación Mantarrayas (sede ' + sede + '). ' +
+    'Ya revisamos el comprobante de pago y los documentos, y confirmamos la inscripción de ' + String(d.nombres || '').trim() +
+    ' en ' + d.nivel + ', ' + String(d.horario || '').replace(/\.\s*$/, '') + '. ¡Te esperamos en la piscina!';
+  const url = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);
+  hoja.getRange(hoja.getLastRow(), col).setRichTextValue(SpreadsheetApp.newRichTextValue().setText('Confirmar ✉').setLinkUrl(url).build());
+}
+
+// Número de columna (1, 2, 3…) de un encabezado; si crear = true y no existe, lo agrega al final.
+function columnaDe_(hoja, nombre, crear) {
+  const enc = hoja.getRange(1, 1, 1, Math.max(1, hoja.getLastColumn())).getValues()[0].map(x => norm_(x));
+  const claves = [norm_(nombre)].concat(ALIAS[nombre] || []);
+  const i = enc.findIndex(x => claves.indexOf(x) >= 0);
+  if (i >= 0) return i + 1;
+  if (!crear) return 0;
+  const c = hoja.getLastColumn() + 1;
+  hoja.getRange(1, c).setValue(nombre).setFontWeight('bold').setBackground('#13307a').setFontColor('#ffffff');
+  return c;
+}
+
+// Listas desplegables en Estado y Evaluación (se aplican al crear la hoja y al ejecutar probarTodo).
+function prepararHoja_(hoja) {
+  columnaDe_(hoja, 'Confirmar por WhatsApp', true);
+  const filas = Math.max(hoja.getMaxRows() - 1, 1);
+  [['Estado', LISTA_ESTADOS], ['Evaluación', LISTA_EVALUACION]].forEach(([nombre, lista]) => {
+    const c = columnaDe_(hoja, nombre, false); if (!c) return;
+    hoja.getRange(2, c, filas, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(lista, true).setAllowInvalid(true).build());
+  });
+  const ce = columnaDe_(hoja, 'Evaluación', false);
+  if (ce) hoja.getRange(1, ce).setNote('P = Pasa al siguiente nivel · R = Repite el nivel · C = Canceló.\nTambién puedes escribir el nombre del nivel (ej. "Nivel 3"). Vacío = la página le ofrece seguir o pasar.');
 }
 
 function escribirFila_(hoja, fila) {
@@ -171,7 +219,7 @@ function leerConfig_() {
   asegurarHojasWeb_(libro);
   const cfg = { sede: CONFIG_APP.pestana, horarios: [], costos: [], niveles: NIVELES };
 
-  tabla_(libro.getSheetByName(T_HORARIOS)).forEach(r => {
+  tabla_(libroActivo_().getSheetByName(T_HORARIOS), true).forEach(r => {
     const nivel = nivelDe_(r['nivel']), dia = String(r['dia'] || '').trim(), hora = String(r['hora'] || '').trim();
     if (!nivel || !dia || !hora || /^no/.test(norm_(r['activo']))) return;
     const horario = dia + ' ' + hora;
@@ -183,9 +231,9 @@ function leerConfig_() {
       inscripcion: num_(r['inscripcion']), nivel: num_(r['valor del nivel']), nota: String(r['nota'] || '') });
   });
   const g = {};
-  tabla_(libro.getSheetByName(T_GENERAL)).forEach(r => { g[norm_(r['dato'])] = String(r['valor'] == null ? '' : r['valor']).trim(); });
+  tabla_(libro.getSheetByName(T_GENERAL), true).forEach(r => { g[norm_(r['dato'])] = String(r['valor'] == null ? '' : r['valor']).trim(); });
   const gv = k => { const key2 = Object.keys(g).find(x => x.indexOf(k) === 0); return key2 ? g[key2] : ''; };
-  cfg.periodo = gv('periodo') || '';
+  cfg.periodo = cicloActivo_().ciclo || gv('periodo') || '';
   cfg.pago = { banco: gv('banco'), cuenta: gv('numero de cuenta'), llave: gv('llave'), titular: gv('titular'), qr: qrUrl_(gv('qr')) };
   cfg.grupo = gv('grupo de whatsapp');
   cfg.implementos = gv('implementos').split(/\n|;/).map(s => s.trim()).filter(Boolean);
@@ -197,17 +245,19 @@ function leerConfig_() {
 }
 
 // Lee una pestaña como lista de objetos (claves = encabezados normalizados)
-function tabla_(sh) {
+function tabla_(sh, comoTexto) {
   if (!sh) return [];
-  const v = sh.getDataRange().getValues(), h = v[0].map(x => norm_(x).replace(/\s*\(.*\)$/, ''));
+  const v = comoTexto ? sh.getDataRange().getDisplayValues() : sh.getDataRange().getValues(), h = v[0].map(x => norm_(x).replace(/\s*\(.*\)$/, ''));
   return v.slice(1).map(fila => { const o = {}; h.forEach((k, i) => o[k] = fila[i]); return o; });
 }
 
 function asegurarHojasWeb_(libro) {
   const esBello = /bello/i.test(CONFIG_APP.pestana);
-  const crear = (nombre, filas, anchos) => {
-    if (libro.getSheetByName(nombre)) return;
-    const sh = libro.insertSheet(nombre);
+  const propia = libroActivo_();
+  const crear = (nombre, filas, anchos, destino) => {
+    destino = destino || libro;
+    if (destino.getSheetByName(nombre)) return;
+    const sh = destino.insertSheet(nombre);
     sh.getRange(1, 1, filas.length, filas[0].length).setValues(filas);
     sh.getRange(1, 1, 1, filas[0].length).setFontWeight('bold').setBackground('#13307a').setFontColor('#ffffff');
     sh.setFrozenRows(1);
@@ -215,13 +265,24 @@ function asegurarHojasWeb_(libro) {
   };
   const H = (n, d, h, cupo) => [n, d, h + ':00 p. m.', '', cupo || ((n === 'Pulpitos' || n === 'Pingüinos') ? 8 : 10), 'Sí'];
   const S = 'Sábados', D = 'Domingos';
-  const horarios = [['Nivel', 'Día', 'Hora', 'Abreviación (automática si la dejas vacía)', 'Cupo', 'Activo (Sí/No)']];
+  let horarios = [['Nivel', 'Día', 'Hora', 'Abreviación (automática si la dejas vacía)', 'Cupo', 'Activo (Sí/No)']];
   ['Pulpitos', 'Pingüinos', 'Ranas', 'Tiburones', 'Nivel 1'].forEach(n => [[S, 1], [S, 2], [D, 1], [D, 2]].forEach(x => horarios.push(H(n, x[0], x[1]))));
   [['Nivel 2', [[S, 3], [D, 3]]], ['Nivel 3', [[S, 3], [D, 3]]], ['Nivel 4', [[D, 3]]],
    ['Adultos 0', [[S, 3], [D, 3]]], ['Adultos 1', [[S, 3], [D, 3]]], ['Adultos 2', [[S, 3], [D, 3]]], ['Adultos 3', [[S, 3], [D, 3]]],
    ['Adultos 4', [[S, 3]]], ['Adultos 5', [[S, 3]]], ['Hidroaeróbicos', [[D, 3]]]
   ].forEach(([n, xs]) => xs.forEach(x => horarios.push(H(n, x[0], x[1]))));
-  crear(T_HORARIOS, horarios, [140, 110, 110, 260, 70, 110]);
+  // Web_Horarios vive en el libro del ciclo activo. Si no existe, se copia del ciclo anterior
+  // (o de la hoja del motor, o del Libro Permanente, donde estaba en versiones anteriores).
+  if (!propia.getSheetByName(T_HORARIOS)) {
+    const origenes = cicloActivo_().anteriores.concat([SpreadsheetApp.getActiveSpreadsheet().getId(), libro.getId()]);
+    for (const id of origenes) {
+      try {
+        const vieja = (id === propia.getId() ? null : SpreadsheetApp.openById(id).getSheetByName(T_HORARIOS));
+        if (vieja && vieja.getLastRow() > 1) { horarios = vieja.getDataRange().getValues(); break; }
+      } catch (e) {}
+    }
+  }
+  crear(T_HORARIOS, horarios, [140, 110, 110, 260, 70, 110], propia);
 
   crear(T_COSTOS, [['Programa', 'Inscripción', 'Valor del nivel', 'Nota'],
     ['General', 30000, 130000, 'Aplica a todos los niveles que no tengan fila propia'],
@@ -229,7 +290,7 @@ function asegurarHojasWeb_(libro) {
 
   const grupo = 'https://chat.whatsapp.com/JcNUyGn8QDjCKagtJBSHag';
   crear(T_GENERAL, [['Dato', 'Valor'],
-    ['Periodo', '2027-1'],
+    ['Periodo (solo se usa si no hay ciclo activo)', '2027-1'],
     ['Banco', esBello ? 'PENDIENTE' : 'Bancolombia — Cuenta de ahorros'],
     ['Número de cuenta', esBello ? 'PENDIENTE' : '377-000071-69'],
     ['Llave', esBello ? '' : '@mantarrayasaranj'],
@@ -257,6 +318,17 @@ function login_(d) {
   return Object.assign({ token: token }, adminDatos_({ token: token }));
 }
 
+// Nombres de los usuarios activos con rol Administrador (solo nombres, para el menú del login).
+function usuariosAdmin_() {
+  const cache = CacheService.getScriptCache(), key = 'usr_' + CONFIG_APP.pestana, c = cache.get(key);
+  if (c) return JSON.parse(c);
+  const sh = libroPermanente_().getSheets().find(s => norm_(s.getName()) === 'usuarios');
+  const lista = sh ? tabla_(sh).filter(r => /^s/.test(norm_(r['activo'])) && norm_(r['rol']).indexOf('administrador') >= 0)
+    .map(r => String(r['usuario'] || '').trim()).filter(Boolean) : [];
+  cache.put(key, JSON.stringify(lista), 300);
+  return lista;
+}
+
 function sesion_(token) {
   const s = token && CacheService.getScriptCache().get('tok_' + token);
   if (!s) throw new Error('La sesión venció. Vuelve a entrar.');
@@ -266,27 +338,136 @@ function sesion_(token) {
 function adminDatos_(d) {
   sesion_(d.token);
   const libro = libroPermanente_(); asegurarHojasWeb_(libro);
-  const valores = n => { const sh = libro.getSheetByName(n); return sh ? sh.getDataRange().getDisplayValues() : []; };
+  const valores = (n, b) => { const sh = (b || libro).getSheetByName(n); return sh ? sh.getDataRange().getDisplayValues() : []; };
   const cfg = leerConfig_();
-  return { ok: true, sede: CONFIG_APP.pestana, horarios: valores(T_HORARIOS), costos: valores(T_COSTOS), general: valores(T_GENERAL),
+  return { ok: true, sede: CONFIG_APP.pestana, horarios: valores(T_HORARIOS, libroActivo_()), costos: valores(T_COSTOS), general: valores(T_GENERAL),
     conteo: contarCupos_(obtenerHoja_(), cfg.periodo), periodo: cfg.periodo, niveles: NIVELES,
-    urlLibro: libro.getUrl(), urlInscripciones: SpreadsheetApp.getActiveSpreadsheet().getUrl() };
+    urlLibro: libro.getUrl(), urlInscripciones: libroActivo_().getUrl(),
+    ciclos: ciclos_().map((c, i, l) => ({ ciclo: c.ciclo, id: c.id, activo: c.activo && !l.slice(i + 1).some(x => x.activo), url: 'https://docs.google.com/spreadsheets/d/' + c.id + '/edit' })) };
 }
 
 function guardar_(d) {
   const s = sesion_(d.token);
   const nombre = { horarios: T_HORARIOS, costos: T_COSTOS, general: T_GENERAL }[d.seccion];
   if (!nombre || !Array.isArray(d.filas) || !d.filas.length) throw new Error('Datos incompletos');
-  const sh = libroPermanente_().getSheetByName(nombre);
-  const ancho = sh.getLastColumn(), filas = d.filas.map(f => Array.from({ length: ancho }, (_, i) => f[i] == null ? '' : f[i]));
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, ancho).clearContent();
+  const sh = (d.seccion === 'horarios' ? libroActivo_() : libroPermanente_()).getSheetByName(nombre);
+  const ancho = d.seccion === 'horarios' ? 6 : sh.getLastColumn(), filas = d.filas.map(f => Array.from({ length: ancho }, (_, i) => f[i] == null ? '' : f[i]));
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(ancho, sh.getLastColumn())).clearContent();
   sh.getRange(2, 1, filas.length, ancho).setValues(filas);
   CacheService.getScriptCache().remove('cfg_' + CONFIG_APP.pestana);
+  if (d.seccion === 'horarios') try { actualizarOcupacion_(leerConfig_()); } catch (e) {}
   Logger.log('Cambio en ' + nombre + ' por ' + s.u);
   return adminDatos_(d);
 }
 
+/* ============================== CICLOS (desde el panel) ============================== */
+// op 'crear': crea el libro del ciclo nuevo (con Inscripciones y Web_Horarios copiados del ciclo actual),
+//            lo deja en la misma carpeta y con los mismos editores del ciclo actual, y lo agrega a CONFIGURACIÓN APP.
+// op 'activar': deja ese ciclo con Activo = Si y los demás en No.
+function cicloAccion_(d) {
+  const s = sesion_(d.token);
+  const sh = SpreadsheetApp.openById(idDe_(CONFIG_APP.id)).getSheetByName(CONFIG_APP.pestana);
+  const datos = sh.getDataRange().getValues();
+  let fh = -1, cCiclo = -1, cId = -1, cAct = -1;
+  for (let r = 0; r < Math.min(datos.length, 15) && fh < 0; r++) {
+    const h = datos[r].map(x => norm_(x));
+    cId = h.findIndex(x => x.indexOf('id libro') >= 0); cCiclo = h.indexOf('ciclo'); cAct = h.indexOf('activo');
+    if (cId >= 0) fh = r;
+  }
+  if (fh < 0 || cCiclo < 0 || cAct < 0) throw new Error('En CONFIGURACIÓN APP faltan las columnas Ciclo, ID libro del ciclo o Activo');
+  const filas = [];
+  for (let r = fh + 1; r < datos.length; r++) if (idDe_(datos[r][cId])) filas.push(r);
+  const marcar = idActivo => {
+    try {
+      filas.forEach(r => sh.getRange(r + 1, cAct + 1).setValue(idDe_(datos[r][cId]) === idActivo ? 'Si' : 'No'));
+    } catch (e) { throw new Error('La cuenta del motor necesita permiso de Editor en CONFIGURACIÓN APP'); }
+  };
+
+  if (d.op === 'activar') {
+    const iDest = filas.findIndex(r => idDe_(datos[r][cId]) === d.id);
+    if (iDest < 0) throw new Error('Ese ciclo no está en la lista');
+    let iAct = -1; filas.forEach((r, k) => { if (/^s/.test(norm_(datos[r][cAct]))) iAct = k; });
+    if (iAct >= 0 && iDest < iAct) throw new Error('Solo se pueden activar ciclos posteriores al activo. Para volver a uno anterior, cámbialo directamente en CONFIGURACIÓN APP.');
+    marcar(d.id);
+  } else if (d.op === 'crear') {
+    const nombre = String(d.nombre || '').trim();
+    if (!nombre) throw new Error('Escribe el nombre del ciclo (por ejemplo 2027-3)');
+    if (filas.some(r => textoCiclo_(datos[r][cCiclo]).toLowerCase() === nombre.toLowerCase())) throw new Error('Ya existe un ciclo llamado ' + nombre);
+    const actual = libroActivo_();
+    const nuevo = SpreadsheetApp.create('Inscripciones Mantarrayas ' + CONFIG_APP.pestana + ' ' + nombre);
+    // Misma carpeta y mismos editores que el ciclo actual
+    try {
+      const fA = DriveApp.getFileById(actual.getId()), fN = DriveApp.getFileById(nuevo.getId()), padres = fA.getParents();
+      if (padres.hasNext()) fN.moveTo(padres.next());
+    } catch (e) {}
+    compartirLibro_(nuevo.getId());
+    // Pestaña Inscripciones
+    const hoja = nuevo.getSheets()[0];
+    hoja.setName(HOJA);
+    hoja.getRange(1, 1, 1, COLUMNAS.length).setValues([COLUMNAS]).setFontWeight('bold').setBackground('#13307a').setFontColor('#ffffff');
+    hoja.setFrozenRows(1);
+    try { prepararHoja_(hoja); } catch (e) {}
+    // Web_Horarios copiado del ciclo actual (sin las columnas de ocupación)
+    const vieja = actual.getSheetByName(T_HORARIOS);
+    if (vieja && vieja.getLastRow() > 1) {
+      const v = vieja.getRange(1, 1, vieja.getLastRow(), 6).getValues();
+      const wh = nuevo.insertSheet(T_HORARIOS);
+      wh.getRange(1, 1, v.length, 6).setValues(v);
+      wh.getRange(1, 1, 1, 6).setFontWeight('bold').setBackground('#13307a').setFontColor('#ffffff');
+      wh.setFrozenRows(1);
+    }
+    // Fila nueva en CONFIGURACIÓN APP
+    const fila = (filas.length ? filas[filas.length - 1] : fh) + 2;
+    try {
+      sh.getRange(fila, cCiclo + 1).setNumberFormat('@').setValue(nombre);
+      sh.getRange(fila, cId + 1).setValue(nuevo.getId());
+      sh.getRange(fila, cAct + 1).setValue('No');
+    } catch (e) { throw new Error('Se creó el libro, pero la cuenta del motor necesita permiso de Editor en CONFIGURACIÓN APP para agregarlo a la lista: ' + nuevo.getUrl()); }
+    if (d.activar) { filas.push(fila - 1); datos[fila - 1] = []; datos[fila - 1][cId] = nuevo.getId(); marcar(nuevo.getId()); }
+  } else throw new Error('Acción no válida');
+
+  const cache = CacheService.getScriptCache();
+  cache.removeAll(['act_' + CONFIG_APP.pestana, 'cfg_' + CONFIG_APP.pestana]);
+  _activo = null; _libroActivo = null;
+  Logger.log('Ciclos: ' + d.op + ' por ' + s.u);
+  return adminDatos_(d);
+}
+
+// Da permiso de Editor sobre un libro a todas las personas que editan CONFIGURACIÓN APP, el Libro Permanente,
+// el ciclo activo y la hoja del motor (así el socio y los administradores pueden abrir los ciclos nuevos).
+function compartirLibro_(idLibro) {
+  const yo = (Session.getEffectiveUser().getEmail() || '').toLowerCase(), correos = {};
+  const base = [idDe_(CONFIG_APP.id), SpreadsheetApp.getActiveSpreadsheet().getId()];
+  try { base.push(libroPermanente_().getId()); } catch (e) {}
+  try { base.push(cicloActivo_().id); } catch (e) {}
+  base.forEach(id => {
+    try {
+      const f = DriveApp.getFileById(id), dueno = f.getOwner();
+      f.getEditors().concat(dueno ? [dueno] : []).forEach(u => { const c = (u.getEmail() || '').toLowerCase(); if (c && c !== yo) correos[c] = 1; });
+    } catch (e) {}
+  });
+  const archivo = DriveApp.getFileById(idLibro), ya = {};
+  try { archivo.getEditors().forEach(u => ya[(u.getEmail() || '').toLowerCase()] = 1); } catch (e) {}
+  const agregados = [];
+  Object.keys(correos).forEach(c => { if (ya[c]) return; try { archivo.addEditor(c); agregados.push(c); } catch (e) {} });
+  return agregados;
+}
+
 /* ============================== CUPOS ============================== */
+// Escribe en Web_Horarios (libro del ciclo activo) las columnas "Inscritos" y "Estado del cupo".
+function actualizarOcupacion_(cfg) {
+  const sh = libroActivo_().getSheetByName(T_HORARIOS); if (!sh || sh.getLastRow() < 2) return;
+  const conteo = contarCupos_(obtenerHoja_(), cfg.periodo), avisar = cfg.avisar || 3;
+  sh.getRange(1, 7, 1, 2).setValues([['Inscritos', 'Estado del cupo']]).setFontWeight('bold').setBackground('#13307a').setFontColor('#ffffff');
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getDisplayValues();
+  sh.getRange(2, 7, v.length, 2).setValues(v.map(r => {
+    const nivel = nivelDe_(r[0]); if (!nivel || !r[1]) return ['', ''];
+    const n = conteo[clave_(nivel, String(r[1]).trim() + ' ' + String(r[2]).trim())] || 0, cupo = Number(r[4] || 0);
+    const estado = /^no/.test(norm_(r[5])) ? 'Oculto' : !cupo ? 'Sin límite' : n >= cupo ? 'Lleno' : cupo - n <= avisar ? 'Últimos cupos (' + (cupo - n) + ')' : 'Disponible (' + (cupo - n) + ')';
+    return [n, estado];
+  }));
+}
+
 function contarCupos_(hoja, periodo) {
   const datos = hoja.getDataRange().getValues();
   const h = datos[0].map(x => norm_(x));
@@ -295,7 +476,7 @@ function contarCupos_(hoja, periodo) {
   for (let r = 1; r < datos.length; r++) {
     const fila = datos[r];
     if (!fila[iN] || !fila[iH]) continue;
-    if (periodo && iP >= 0 && String(fila[iP]).trim() !== String(periodo).trim()) continue;
+    if (periodo && iP >= 0 && textoCiclo_(fila[iP]) !== String(periodo).trim()) continue;
     if (iE >= 0 && ESTADOS_SIN_CUPO.indexOf(norm_(fila[iE])) >= 0) continue;
     const k = clave_(fila[iN], fila[iH]);
     conteo[k] = (conteo[k] || 0) + 1;
@@ -358,19 +539,42 @@ function indice_() {
   return idx;
 }
 
-function fuentes_() {
-  const lista = [], ids = {};
-  const datos = libroConfig_();
-  let fh = -1, cCiclo = -1, cId = -1;
+// Lista de ciclos de la pestaña de la sede en CONFIGURACIÓN APP: [{id, ciclo, activo}]
+function ciclos_() {
+  const datos = libroConfig_(), lista = [];
+  let fh = -1, cCiclo = -1, cId = -1, cAct = -1;
   for (let r = 0; r < Math.min(datos.length, 15) && fh < 0; r++) {
     const h = datos[r].map(x => norm_(x));
-    cId = h.findIndex(x => x.indexOf('id libro') >= 0); cCiclo = h.indexOf('ciclo');
+    cId = h.findIndex(x => x.indexOf('id libro') >= 0); cCiclo = h.indexOf('ciclo'); cAct = h.indexOf('activo');
     if (cId >= 0) fh = r;
   }
   if (fh >= 0) for (let r = fh + 1; r < datos.length; r++) {
     const id = idDe_(datos[r][cId]);
-    if (id) { lista.push({ id: id, nombre: cCiclo >= 0 ? String(datos[r][cCiclo]) : id, pestana: '' }); ids[id] = 1; }
+    if (id) lista.push({ id: id, ciclo: cCiclo >= 0 ? textoCiclo_(datos[r][cCiclo]) : '', activo: cAct >= 0 && /^s/.test(norm_(datos[r][cAct])) });
   }
+  return lista;
+}
+
+// Ciclo donde caen las inscripciones: el último con Activo = Sí. Si no hay ninguno, esta misma hoja.
+let _activo = null;
+function cicloActivo_() {
+  if (_activo) return _activo;
+  const cache = CacheService.getScriptCache(), key = 'act_' + CONFIG_APP.pestana, c = cache.get(key);
+  if (c) return (_activo = JSON.parse(c));
+  const lista = ciclos_();
+  let i = -1; lista.forEach((x, k) => { if (x.activo) i = k; });
+  _activo = i >= 0
+    ? { id: lista[i].id, ciclo: lista[i].ciclo, anteriores: lista.slice(0, i).reverse().map(x => x.id) }
+    : { id: SpreadsheetApp.getActiveSpreadsheet().getId(), ciclo: '', anteriores: [], sinActivo: true };
+  cache.put(key, JSON.stringify(_activo), 300);
+  return _activo;
+}
+let _libroActivo = null;
+function libroActivo_() { return _libroActivo || (_libroActivo = SpreadsheetApp.openById(cicloActivo_().id)); }
+
+function fuentes_() {
+  const lista = [], ids = {};
+  ciclos_().forEach(x => { lista.push({ id: x.id, nombre: x.ciclo || x.id, pestana: '' }); ids[x.id] = 1; });
   FUENTES_EXTRA.forEach(f => { const id = idDe_(f.url); lista.push({ id: id, nombre: f.pestana || id, pestana: f.pestana || '' }); ids[id] = 1; });
   const propia = SpreadsheetApp.getActiveSpreadsheet();
   if (!ids[propia.getId()]) {
@@ -405,8 +609,10 @@ function cargarRegistros_() {
       const pasaTxt = c.pasa >= 0 ? String(f[c.pasa] || '').trim() : '';
       const pasa = nivelDe_(pasaTxt);
       let niveles, evaluado;
-      if (pasa) { niveles = [pasa]; evaluado = true; }
-      else if (pasaTxt) { niveles = [actual]; evaluado = true; }
+      const ev = norm_(pasaTxt);
+      if (pasa) { niveles = [pasa]; evaluado = true; }                                 // escribieron el nivel
+      else if (/^p(asa)?\b/.test(ev)) { niveles = [siguiente_(actual)]; evaluado = true; } // P = Pasa
+      else if (pasaTxt) { niveles = [actual]; evaluado = true; }                        // R = Repite, C = Cancela u otro texto
       else { niveles = [actual, siguiente_(actual)].filter((x, i, a) => x && a.indexOf(x) === i); evaluado = false; }
       const link = i => { const v = i >= 0 ? String(f[i] || '').trim() : ''; return /^https?:/.test(v) ? v : ''; };
       const epsLink = link(c.archEps);
@@ -431,7 +637,7 @@ function columnas_(fila) {
     nac: primero(x => x.indexOf('nacimiento') >= 0),
     tel: primero(x => x.indexOf('whatsapp') >= 0 || x.indexOf('numero de contacto') >= 0),
     nivel: (() => { const a = primero(x => x.indexOf('nivel a matricular') >= 0); return a >= 0 ? a : primero(x => x === 'nivel'); })(),
-    pasa: primero(x => x.indexOf('pasa') >= 0),
+    pasa: (() => { const a = primero(x => x.indexOf('evaluacion') === 0); return a >= 0 ? a : primero(x => x.indexOf('pasa') >= 0); })(),
     archDoc: primero(x => x.indexOf('documento') >= 0 && archivo(x)),
     archEps: primero(x => x.indexOf('eps') >= 0 && (archivo(x) || x.indexOf('certificado') >= 0) && x.indexOf('fecha') < 0),
     fechaEps: primero(x => x.indexOf('fecha') >= 0 && x.indexOf('eps') >= 0),
@@ -471,6 +677,10 @@ function mismoSemestre_(a, b) {
   const s = x => x.slice(0, 4) + (Number(x.slice(5, 7)) <= 6 ? '-1' : '-2');
   return s(a) === s(b);
 }
+function textoCiclo_(v) {   // "2027-1" que Sheets convirtió en fecha → "2027-1"
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy') + '-' + Number(Utilities.formatDate(v, Session.getScriptTimeZone(), 'M'));
+  return String(v == null ? '' : v).replace(/^'/, '').trim();
+}
 function norm_(v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 function num_(v) { return Number(String(v == null ? '' : v).replace(/[^\d]/g, '')) || 0; }
 function soloDigitos_(v) { return String(v == null ? '' : v).replace(/\.0$/, '').replace(/\D/g, ''); }
@@ -489,13 +699,14 @@ function fecha_(v) {
 }
 
 function obtenerHoja_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = libroActivo_();
   let hoja = ss.getSheetByName(HOJA);
   if (!hoja) {
     hoja = ss.insertSheet(HOJA);
     hoja.appendRow(COLUMNAS);
     hoja.setFrozenRows(1);
     hoja.getRange(1, 1, 1, COLUMNAS.length).setFontWeight('bold').setBackground('#13307a').setFontColor('#ffffff');
+    try { prepararHoja_(hoja); } catch (e) {}
   }
   return hoja;
 }
@@ -514,14 +725,24 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 /* ============================== HERRAMIENTAS (ejecútalas desde el editor) ============================== */
 // 1) probarTodo: revisa la configuración, crea las pestañas Web_ si faltan y muestra qué ciclos leyó.
 function probarTodo() {
+  CacheService.getScriptCache().remove('act_' + CONFIG_APP.pestana);
   try {
     const libro = libroPermanente_();
     asegurarHojasWeb_(libro);
-    Logger.log('✓ Libro Permanente: ' + libro.getName() + ' — pestañas Web_Horarios, Web_Costos y Web_General listas');
+    Logger.log('✓ Libro Permanente: ' + libro.getName() + ' — pestañas Web_Costos y Web_General listas');
+    const act = cicloActivo_();
+    Logger.log(act.sinActivo ? '⚠ No hay ningún ciclo con Activo = Sí en CONFIGURACIÓN APP: las inscripciones van a ESTA hoja (' + SpreadsheetApp.getActiveSpreadsheet().getName() + ')'
+      : '✓ Ciclo activo: ' + act.ciclo + ' → las inscripciones van a "' + libroActivo_().getName() + '"');
+    Logger.log('✓ Web_Horarios lista en "' + libroActivo_().getName() + '"');
+    if (libro.getSheetByName(T_HORARIOS)) Logger.log('· La pestaña Web_Horarios vieja del Libro Permanente ya no se usa: puedes borrarla.');
     const usuarios = libro.getSheets().find(s => norm_(s.getName()) === 'usuarios');
     Logger.log(usuarios ? '✓ Pestaña Usuarios encontrada (' + tabla_(usuarios).filter(r => norm_(r['rol']).indexOf('administrador') >= 0).length + ' administradores)' : '✗ No encontré la pestaña Usuarios');
     CacheService.getScriptCache().remove('cfg_' + CONFIG_APP.pestana);
     const cfg = leerConfig_();
+    actualizarOcupacion_(cfg);
+    prepararHoja_(obtenerHoja_());
+    if (!cicloActivo_().sinActivo) { const nuevos = compartirLibro_(cicloActivo_().id); if (nuevos.length) Logger.log('✓ Libro del ciclo activo compartido con: ' + nuevos.join(', ')); }
+    Logger.log('✓ Pestaña Inscripciones lista: listas de Estado y Evaluación (P/R/C) y columna "Confirmar por WhatsApp"');
     Logger.log('✓ Periodo ' + cfg.periodo + ' · ' + cfg.horarios.length + ' horarios activos · ' + cfg.costos.length + ' costos');
   } catch (err) { Logger.log('✗ Configuración: ' + err); return; }
   fuentes_().forEach(fu => {
@@ -530,19 +751,22 @@ function probarTodo() {
       if (!t) { Logger.log('· ' + fu.nombre + ': sin columnas de documento y nivel (se omite)'); return; }
       const h = t.datos[0], c = t.c, col = i => i >= 0 ? '"' + String(h[i]).trim().slice(0, 40) + '"' : 'NO ENCONTRADA';
       Logger.log('✓ ' + fu.nombre + ' — ' + libro.getName() + ' / ' + t.hoja.getName() + ' — ' + (t.datos.length - 1) + ' filas' +
-        '\n   Documento: ' + col(c.doc) + ' | Nivel: ' + col(c.nivel) + ' | Nivel que pasa: ' + col(c.pasa) +
+        '\n   Documento: ' + col(c.doc) + ' | Nivel: ' + col(c.nivel) + ' | Evaluación: ' + col(c.pasa) +
         '\n   Nacimiento: ' + col(c.nac) + ' | WhatsApp: ' + col(c.tel) + ' | Doc (archivo): ' + col(c.archDoc) + ' | EPS (archivo): ' + col(c.archEps));
     } catch (err) { Logger.log('✗ ' + fu.nombre + ': no pude abrirlo (¿está compartido con esta cuenta?) — ' + err); }
   });
-  limpiarCache();
-  const idx = indice_();
-  Logger.log('Alumnos distintos: ' + idx.length + ' · con fecha de nacimiento: ' + idx.filter(r => r.f).length + ' · con documento guardado: ' + idx.filter(r => r.dl).length);
+  try {
+    limpiarCache();
+    const idx = indice_();
+    Logger.log('Alumnos distintos: ' + idx.length + ' · con fecha de nacimiento: ' + idx.filter(r => r.f).length + ' · con documento guardado: ' + idx.filter(r => r.dl).length);
+  } catch (err) { Logger.log('✗ Lista de alumnos: ' + err + (err.stack ? '\n' + err.stack : '')); }
+  Logger.log('Listo. Si todo tiene ✓, implementa una Nueva versión.');
 }
 
 // 2) limpiarCache: para que la página tome YA un cambio hecho directamente en las hojas.
 function limpiarCache() {
   const cache = CacheService.getScriptCache(), base = 'idx_' + CONFIG_APP.pestana;
   const n = Number(cache.get(base + '_n') || 0);
-  cache.removeAll([base + '_n', 'cfg_' + CONFIG_APP.pestana].concat(Array.from({ length: n }, (_, i) => base + '_' + i)));
+  cache.removeAll([base + '_n', 'cfg_' + CONFIG_APP.pestana, 'act_' + CONFIG_APP.pestana, 'usr_' + CONFIG_APP.pestana].concat(Array.from({ length: n }, (_, i) => base + '_' + i)));
   Logger.log('Memoria borrada.');
 }

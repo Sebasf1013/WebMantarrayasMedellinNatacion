@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
 
@@ -20,9 +20,10 @@
     <nav class="nav">
       <a href="#niveles">Niveles</a>
       <a href="#sedes">Sedes</a>
-      <a href="#valores">Valores</a>
+      <a href="#costos">Costos</a>
       <a href="#contacto">Contacto</a>
       <a href="#inscripcion" class="btn btn-red btn-sm">Inscríbete</a>
+      <button type="button" class="btn btn-ghost btn-sm" id="admin-open">Administrador</button>
     </nav>
   </div>
 </header>
@@ -33,7 +34,7 @@
     <div class="hero-text">
       <p class="eyebrow">Escuela de Natación · Aranjuez y Bello</p>
       <h1>Aprende a nadar con <span>Mantarrayas</span></h1>
-      <p class="lead">Clases para niños desde los 4 años, jóvenes y adultos. Grupos por nivel, entrenadores cercanos y un proceso claro de un nivel al siguiente.</p>
+      <p class="lead">Clases para niños desde los 4 años, jóvenes y adultos. Grupos por nivel, entrenadores atentos y un proceso claro de un nivel al siguiente.</p>
       <div class="hero-cta">
         <a href="#inscripcion" class="btn btn-red">Inscribirme ahora</a>
         <a href="#sedes" class="btn btn-ghost">Ver sedes y horarios</a>
@@ -63,8 +64,8 @@
     <h3 class="group">Técnicos y adultos</h3>
     <div class="cards">
       <article class="card card-blue"><span class="tag">Niños y jóvenes</span><h4>Niveles 1 a 8</h4><p>Técnica de los cuatro estilos, resistencia y preparación para festivales.</p></article>
-      <article class="card card-blue"><span class="tag">18 años o más</span><h4>Adultos 1 a 8</h4><p>Desde cero o para mejorar técnica. Grupos según tu nivel.</p></article>
-      <article class="card card-blue"><span class="tag">Adultos</span><h4>Hidroaeróbicos</h4><p>Ejercicio en el agua de bajo impacto para mantenerse activo.</p></article>
+      <article class="card card-blue"><span class="tag">18 años o más</span><h4>Adultos 0 a 8</h4><p>Desde cero (Adultos 0) hasta perfeccionar la técnica. Grupos según tu nivel.</p></article>
+      <article class="card card-blue"><span class="tag">Adultos</span><h4>Hidroaeróbicos</h4><p>Ejercicio en el agua de bajo impacto para mantenerse activo. Sin costo de inscripción.</p></article>
     </div>
   </div>
 </section>
@@ -76,15 +77,21 @@
   </div>
 </section>
 
-<section id="valores" class="section">
+<section id="costos" class="section">
   <div class="wrap">
-    <h2 class="title">Valores y pago</h2>
-    <p class="subtitle" id="valores-nota"></p>
-    <div class="pagos" id="pagos"></div>
-    <div class="bring">
-      <h3>Debes traer a clase</h3>
-      <ul class="checks"><li>Traje de baño de licra</li><li>Gorro de natación (Tenemos a la venta)</li><li>Chanclas</li><li>Gafas (Tenemos a la venta - Opcional)</li></ul>
+    <h2 class="title">Costos</h2>
+    <p class="subtitle">Cada nivel tiene 8 clases de 50 minutos (Pulpitos: 40 minutos). La inscripción se paga al inscribirse y el nivel a más tardar el primer día de clase. Los datos de pago aparecen al final del formulario de inscripción.</p>
+    <div class="pagos" id="costos-list"><p class="hint">Cargando costos…</p></div>
+  </div>
+</section>
+
+<section class="traer">
+  <div class="wrap">
+    <div class="traer-head">
+      <span class="traer-badge">¡No lo olvides!</span>
+      <h2>Debes traer a clase</h2>
     </div>
+    <div class="traer-grid" id="traer-grid"></div>
   </div>
 </section>
 
@@ -120,9 +127,9 @@
         </fieldset>
 
         <fieldset data-step="2" hidden>
-          <legend>Pago de la inscripción</legend>
+          <legend>Pago</legend>
           <div class="pay-inline" id="pago-inline"></div>
-          <div class="field"><label for="f_pago">Comprobante de pago *</label><input id="f_pago" name="f_pago" type="file" accept="image/*,application/pdf" required><small class="hint">Un solo comprobante por el total. Foto o PDF, máximo 10 MB.</small></div>
+          <div class="field"><label for="f_pago">Comprobante de pago *</label><input id="f_pago" name="f_pago" type="file" accept="image/*,application/pdf" required><small class="hint">Puede ser un solo comprobante para todos los alumnos. Foto o PDF, máximo 10 MB.</small></div>
         </fieldset>
 
         <fieldset data-step="3" hidden>
@@ -131,14 +138,13 @@
             <p><strong>1. Duración.</strong> Cada nivel tiene 8 clases de 50 minutos (Pulpitos: 40 minutos).</p>
             <p><strong>2. Asistencia y recuperación.</strong> Si no puedes asistir, avisa con anticipación y presenta excusa médica. Se pueden recuperar hasta 2 clases dentro del mismo nivel, según disponibilidad. Las recuperaciones se piden los viernes por WhatsApp. No hay recuperaciones el día de la evaluación. Terminado el nivel no se reponen clases.</p>
             <p><strong>3. Clima y situaciones especiales.</strong> Las clases no se cancelan por lluvia, solo por truenos. Pueden aplazarse por problemas con las piscinas o permisos del Inder; se avisará con anticipación.</p>
-            <p><strong>4. Implementos.</strong> Traje de baño de licra, gorro, chanclas y gafas (opcional).</p>
+            <p><strong>4. Implementos.</strong> <span id="terms-implementos">Traje de baño de licra, gorro de natación, chanclas y gafas (opcional).</span></p>
             <p><strong>5. Normas.</strong> El club no responde por objetos perdidos. Respeto al instructor y compañeros. No se permite correr ni empujar en la piscina.</p>
             <p><strong>6. Pagos.</strong> Se vende el nivel completo, no clases sueltas. No hay reembolsos por inasistencia, cancelación o retiro. El nivel se paga a más tardar el primer día de clase.</p>
             <p><strong>7. Competencias.</strong> Para competir por otro club se debe pagar la carta de libertad (300.000 pesos).</p>
           </div>
           <label class="check"><input type="checkbox" name="terminos" value="Acepto" required><span>Acepto los términos y condiciones *</span></label>
           <label class="check"><input type="checkbox" name="datos" value="Autorizo" required><span>Autorizo el tratamiento de los datos personales para fines del club *</span></label>
-          <label class="check"><input type="checkbox" name="imagen" value="Autorizo"><span>Autorizo el uso de fotos y videos de los alumnos en las redes del club</span></label>
         </fieldset>
 
         <fieldset data-step="4" hidden>
@@ -150,7 +156,7 @@
           <div class="done-icon">✓</div>
           <h3>¡Inscripción recibida!</h3>
           <p id="done-txt"></p>
-          <a class="btn btn-wa" id="done-wa" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+          <a class="btn btn-wa" id="done-grupo" target="_blank" rel="noopener">Únete al grupo de WhatsApp</a>
           <button type="button" class="btn btn-ghost" id="again">Hacer otra inscripción</button>
         </div>
 
@@ -184,11 +190,18 @@
   </div>
 </footer>
 
+<div class="admin" id="admin" hidden>
+  <div class="admin-box" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+    <div class="admin-top"><h2 id="admin-title">Administrador</h2><button type="button" class="admin-x" id="admin-close" aria-label="Cerrar">✕</button></div>
+    <div id="admin-body"></div>
+  </div>
+</div>
+
 <a class="wa-float" id="wa-float" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">
   <svg viewBox="0 0 32 32" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M16 3C9 3 3.4 8.6 3.4 15.6c0 2.2.6 4.4 1.7 6.3L3 29l7.3-2c1.8 1 3.8 1.5 5.8 1.5 7 0 12.6-5.6 12.6-12.6S23 3 16 3zm0 23.2c-1.9 0-3.7-.5-5.3-1.5l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1.1-1.7-1.6-3.6-1.6-5.5C5.3 9.7 10.1 5 16 5s10.6 4.7 10.6 10.6S21.9 26.2 16 26.2zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.3-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.7 5 .8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>
 </a>
 
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

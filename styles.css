@@ -203,3 +203,74 @@ input[type=file]{padding:9px;background:var(--bg2)}
 .sum-alumno p{margin:0}
 .sum-total{border-top:2px solid var(--navy);padding-top:12px;margin:8px 0 0;font-size:1.05rem}
 .pay-inline .total{color:var(--red);font-size:1.15rem}
+
+/* --- v4: verificación de antiguos y cupos --- */
+.verif{background:var(--ice);border:1px dashed var(--sky);border-radius:10px;padding:12px 14px;margin:0 0 16px}
+.verif-txt{margin:0 0 10px;font-size:.92rem;color:var(--muted)}
+.verif-btns{display:flex;gap:8px;flex-wrap:wrap}
+.verif-res{margin:10px 0 0;font-weight:700;font-size:.93rem;min-height:0}
+.verif-res:empty{display:none}
+.verif-res.bien{color:#1d6b3a}
+.verif-res.mal{color:var(--red)}
+select:disabled{background:var(--bg2);color:var(--muted);cursor:not-allowed}
+.cupo-msg{font-weight:700;font-size:.88rem;margin-top:4px}
+.cupo-msg.alerta{color:var(--red)}
+.cupo{display:inline-block;margin-left:6px;font-size:.75rem;font-weight:800;color:#fff;background:#e08a00;border-radius:99px;padding:1px 8px;vertical-align:middle}
+.cupo.lleno{background:var(--red)}
+
+/* --- v5 --- */
+.choices-3 .choice{min-width:200px}
+.choice span small{display:block;font-weight:600;color:var(--muted);font-size:.82rem}
+.nivel-help{font-size:.88rem;color:var(--muted);margin:-6px 0 14px}
+.nivel-help a{font-weight:700}
+.price-wide{margin-top:12px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.price-wide strong{font-size:2rem}
+.ref-list{margin:0;padding-left:18px;font-size:.92rem}
+.nav button.btn{font-family:inherit}
+
+/* Debes traer a clase */
+.traer{padding:56px 0;background:linear-gradient(135deg,#13307a 0%,#1d5fbf 55%,#3ba7db 100%);color:#fff;position:relative;overflow:hidden}
+.traer:before{content:"";position:absolute;inset:auto -10% -60% -10%;height:120%;background:radial-gradient(circle at 50% 0,rgba(255,255,255,.18),transparent 60%)}
+.traer .wrap{position:relative}
+.traer-head{text-align:center;margin-bottom:26px}
+.traer-badge{display:inline-block;background:var(--red);color:#fff;font-weight:800;font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;padding:5px 14px;border-radius:99px;box-shadow:0 6px 16px rgba(214,40,57,.45)}
+.traer-head h2{font-family:"Barlow Condensed";font-size:clamp(2.2rem,5vw,3.2rem);text-transform:uppercase;margin:10px 0 0}
+.traer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;max-width:980px;margin:0 auto}
+.traer-item{background:#fff;color:var(--navy);border-radius:18px;padding:22px 16px;text-align:center;box-shadow:0 14px 30px rgba(0,0,0,.18);transition:transform .2s}
+.traer-item:hover{transform:translateY(-4px) rotate(-1deg)}
+.traer-item svg{width:64px;height:64px;margin-bottom:8px}
+.traer-item b{display:block;font-family:"Barlow Condensed";font-size:1.45rem;text-transform:uppercase;line-height:1.05}
+.traer-item small{display:block;color:var(--muted);font-weight:700;margin-top:4px}
+.traer-item.c0 svg{color:var(--red)}.traer-item.c1 svg{color:var(--blue)}.traer-item.c2 svg{color:#e08a00}.traer-item.c3 svg{color:var(--sky)}
+
+/* Panel de administrador */
+.admin{position:fixed;inset:0;background:rgba(10,20,50,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
+.admin-box{background:#fff;border-radius:16px;width:min(1000px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);padding:20px 22px 22px}
+.admin-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.admin-top h2{margin:0;font-size:1.8rem;color:var(--navy);text-transform:uppercase}
+.admin-x{background:none;border:0;font-size:1.4rem;cursor:pointer;color:var(--muted)}
+.adm-login{max-width:380px}
+.adm-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px}
+.adm-links{display:flex;gap:14px;flex-wrap:wrap;font-weight:700;font-size:.92rem}
+.adm-tabs{display:flex;gap:6px;margin:14px 0 10px;flex-wrap:wrap}
+.adm-tabs button{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--navy)}
+.adm-tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.adm-scroll{overflow:auto;max-height:55vh;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+.adm-t{width:100%;border-collapse:collapse;font-size:.9rem}
+.adm-t th{position:sticky;top:0;background:var(--bg2);text-align:left;padding:8px;font-weight:800;color:var(--navy);z-index:1}
+.adm-t td{padding:4px 6px;border-top:1px solid var(--line)}
+.adm-t td.c{text-align:center}
+.adm-t input,.adm-t select{padding:6px 8px;font-size:.9rem;border-radius:7px}
+.adm-t input[type=checkbox]{width:18px;height:18px;accent-color:var(--navy)}
+.adm-gen{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+.adm-gen .field span{font-weight:700;margin-bottom:4px}
+.adm-gen textarea{font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px}
+.adm-msg{font-weight:700;color:#1d6b3a;min-height:1.2em}
+.adm-actions{display:flex;justify-content:flex-end}
+@media (max-width:720px){.adm-gen{grid-template-columns:1fr}.admin-box{padding:16px}.nav #admin-open{color:var(--navy)}}
+
+.adm-nuevo{margin-top:16px;border:1.5px dashed var(--sky);border-radius:12px;padding:14px 16px;background:var(--ice)}
+.adm-nuevo h3{margin:0 0 4px;color:var(--navy);text-transform:uppercase;font-size:1.25rem}
+.adm-nuevo-row{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap}
+.adm-nuevo-row .field{margin:0;min-width:160px}
+.adm-nuevo-row .check{margin:0 0 10px}

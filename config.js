@@ -1,16 +1,15 @@
 // =====================================================================
-//  CONFIGURACIÓN DE LA PÁGINA — Escuela de Natación Mantarrayas
-//  Edita este archivo para cambiar precios, horarios, pagos, enlaces, etc.
-//  No necesitas tocar index.html ni app.js.
+//  CONFIGURACIÓN FIJA DE LA PÁGINA — Escuela de Natación Mantarrayas
+//  Horarios, costos, datos de pago, QR, grupo de WhatsApp e implementos YA NO van aquí:
+//  se cambian con el botón "Administrador" de la página o en el Libro Permanente de cada sede
+//  (pestañas Web_Horarios, Web_Costos y Web_General).
+//  Aquí solo queda lo que casi nunca cambia: datos de cada sede y el link de su Apps Script.
 // =====================================================================
 window.MANTARRAYAS = {
-  // Respaldo: se usa solo si una sede no tiene su propio "appsScriptUrl".
-  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbwTeZPQG48hRu5OTjQAinj6P-KQbKxObYFa_yzsWnqPKZLNIMPhT-DsWSiP7U5L0BZFtQ/exec",
-
-  periodo: "2027-1",
   instagram: "https://www.instagram.com/mantarrayasbello",
-  nota: "Cada nivel tiene 8 clases de 50 minutos (Pulpitos: 40 minutos). La inscripción se paga al inscribirse y el nivel a más tardar el primer día de clase.",
   maxArchivoMB: 10,
+  sedePrincipal: "bello",          // su WhatsApp es el del botón verde flotante
+  mensajeWhatsApp: "Hola, vengo de la página web y quiero más información sobre las sedes y las clases de natación.",
 
   sedes: {
     aranjuez: {
@@ -20,38 +19,8 @@ window.MANTARRAYAS = {
       mapa: "https://maps.google.com/?q=6.279819,-75.558853",
       whatsapp: "573332904174",
       whatsappTexto: "333 290 4174",
-
-      // URL del Apps Script de la hoja de ARANJUEZ (termina en /exec)
-      appsScriptUrl: "https://script.google.com/macros/s/AKfycbwTeZPQG48hRu5OTjQAinj6P-KQbKxObYFa_yzsWnqPKZLNIMPhT-DsWSiP7U5L0BZFtQ/exec",
-
-      valores: { inscripcion: 30000, nivel: 130000 },
-      pago: {
-        banco: "Bancolombia — Cuenta de ahorros",
-        cuenta: "377-000071-69",
-        llave: "@mantarrayasaranj",
-        titular: "Juan Sebastián Fajardo",
-        qr: "qr-aranjuez.jpg"   // sube la imagen del QR con este nombre
-      },
-
-      // Horarios por nivel. Cambia esta lista cada periodo.
-      horarios: {
-        "Pulpitos":       ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Pingüinos":      ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Ranas":          ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Tiburones":      ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Nivel 1 (jóvenes)":        ["Sábados 2:00 p. m.", "Domingos 2:00 p. m."],
-        "Nivel 2 (jóvenes)":        ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
-        "Nivel 3 (jóvenes)":        ["Domingos 3:00 p. m."],
-        "Nivel 4 (jóvenes)":        ["Domingos 3:00 p. m."],
-        "Adultos 1":      ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
-        "Adultos 2":      ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
-        "Adultos 3":      ["Sábados 3:00 p. m."],
-        "Adultos 4":      ["Sábados 3:00 p. m."],
-        "Adultos 5":      ["Sábados 3:00 p. m."],
-        "Hidroaeróbicos": ["Domingos 4:00 p. m."]
-      }
+      appsScriptUrl: "https://script.google.com/macros/s/AKfycbzCWfuQP56-5QsbEyEacDWbpuwhNEwB22rzbh8Y0TcuJjhv2ftu4H0gcG0-0wO8b9hW6Q/exec"      // ← pega aquí la URL /exec de la hoja de ARANJUEZ
     },
-
     bello: {
       nombre: "Sede Bello",
       lugar: "Polideportivo Tulio Ospina",
@@ -59,39 +28,23 @@ window.MANTARRAYAS = {
       mapa: "https://maps.google.com/?q=Polideportivo+Tulio+Ospina+Bello",
       whatsapp: "573157827840",
       whatsappTexto: "315 782 7840",
+      appsScriptUrl: "https://script.google.com/macros/s/AKfycbyMDrFvsnix8TlhIaKSKhX7rrlF4_rs0YmjfSADCpfsGJYHbefgqeZz4fFFBNR5zsm8/exec",     // ← pega aquí la URL /exec de la hoja de BELLO
 
-      // URL del Apps Script de la hoja de BELLO (termina en /exec)
-      appsScriptUrl: "https://script.google.com/macros/s/AKfycbyv34spN_k9d-CgMN3fi6BVMlsDCxEahA8jxrJYH9Do_fK62rw1Bu-SmpK7ErbCVdfd/exec",
-
-      valores: { inscripcion: 30000, nivel: 130000 },   // PENDIENTE confirmar valores de Bello
-      pago: {
-        banco: "PENDIENTE — Banco y tipo de cuenta",
-        cuenta: "PENDIENTE",
-        llave: "PENDIENTE",
-        titular: "Juan Camilo Toro",
-        qr: "qr-bello.jpg"
-      },
-
-      // Si dejas la lista vacía, el formulario dice "te confirmamos el horario por WhatsApp".
-      horarios: {
-        "Pulpitos":       ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Pingüinos":      ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Ranas":          ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Tiburones":      ["Sábados 1:00 p. m.", "Sábados 2:00 p. m.", "Domingos 1:00 p. m.", "Domingos 2:00 p. m."],
-        "Nivel 1 (jóvenes)":        ["Sábados 2:00 p. m.", "Domingos 2:00 p. m."],
-        "Nivel 2 (jóvenes)":        ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
-        "Nivel 3 (jóvenes)":        ["Domingos 3:00 p. m."],
-        "Nivel 4 (jóvenes)":        ["Domingos 3:00 p. m."],
-        "Adultos 1":      ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
-        "Adultos 2":      ["Sábados 3:00 p. m.", "Domingos 3:00 p. m."],
-        "Adultos 3":      ["Sábados 3:00 p. m."],
-        "Adultos 4":      ["Sábados 3:00 p. m."],
-        "Adultos 5":      ["Sábados 3:00 p. m."],
-        "Adultos 6":      ["Sábados 3:00 p. m."],
-        "Adultos 7":      ["Sábados 3:00 p. m."],
-        "Adultos 8":      ["Sábados 3:00 p. m."],
-        "Hidroaeróbicos": ["Domingos 4:00 p. m."]
-      }
+      // Preguntas que SOLO aparecen en la inscripción de esta sede (una por alumno).
+      // requerido: true = obligatoria · otro: true = agrega la opción "Otro" con un campo para escribir.
+      camposExtra: [
+        { id: "grupo", etiqueta: "Grupo poblacional del alumno", requerido: true, opciones: [
+          "Ninguno", "Situación de discapacidad", "Rom (Gitanos)", "Desmovilizados", "Desplazados",
+          "Víctimas del conflicto armado", "Indígenas", "Comunidades Afro", "LGBTQ+", "Migrantes",
+          "Red Unidos", "Madres Cabeza de Familia", "Población Especial"] },
+        { id: "comuna", etiqueta: "Comuna donde vive el alumno", requerido: true, otro: true, opciones: [
+          "Comuna 1 - París", "Comuna 2 - La Madera", "Comuna 3 - Santa Ana", "Comuna 4 - Suárez",
+          "Comuna 5 - La Cumbre", "Comuna 6 - Bellavista", "Comuna 7 - Altos de Niquía", "Comuna 8 - Niquía",
+          "Comuna 9 - Guasimalito", "Comuna 10 - Fontidueño", "Comuna 11 - Zamora", "Comuna 12 - El Pinar",
+          "Vereda La China", "Vereda La Unión", "Corregimiento San Félix", "Vereda Charco Verde",
+          "Vereda El Tambo", "Vereda Cuartas", "Vereda Cerezales", "Vereda Tierradentro",
+          "Vereda Granizal", "Vereda Nueva Jerusalén", "Vereda Proterito"] }
+      ]
     }
   }
 };

@@ -3,64 +3,146 @@
   const C = window.MANTARRAYAS;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  const money = n => "$" + Number(n).toLocaleString("es-CO");
+  const money = n => "$" + Number(n || 0).toLocaleString("es-CO");
   const wa = (num, txt) => "https://wa.me/" + num + (txt ? "?text=" + encodeURIComponent(txt) : "");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  /* ---------- contenido general ---------- */
-  $("#year").textContent = new Date().getFullYear();
-  $("#valores-nota").textContent = C.nota;
+  /* =================== ajustes y estado =================== */
   const MAXB = (C.maxArchivoMB || 10) * 1024 * 1024;
   const sedeKeys = Object.keys(C.sedes);
-  const pagoHTML = p => `<strong>${esc(p.banco)}</strong><br>Número: <strong>${esc(p.cuenta)}</strong>` +
-    (p.llave ? `<br>Llave: <strong>${esc(p.llave)}</strong>` : "") + `<br>A nombre de ${esc(p.titular)}`;
-  const qrHTML = p => p.qr ? `<img class="qr" src="${esc(p.qr)}" alt="Código QR para pagar" onerror="this.remove()">` : "";
+  const urlDe = k => (C.sedes[k] && C.sedes[k].appsScriptUrl) || "";
+  const principal = C.sedes[C.sedePrincipal] ? C.sedePrincipal : sedeKeys[0];
+  const MSG = C.mensajeWhatsApp || "Hola, vengo de la página web y quiero más información sobre las sedes y las clases de natación.";
+  const NIVELES = ["Pulpitos", "Pingüinos", "Ranas", "Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1)),
+    ...Array.from({ length: 9 }, (_, i) => "Adultos " + i), "Hidroaeróbicos"];
+  const CFG = {};            // configuración de cada sede (viene del Libro Permanente)
+  const conteos = {};        // inscritos por "Nivel|Horario"
+  let enviados = new Set();
+  const LS = "mant_cfg_v5_";
+  const clave = (n, h) => n + "|" + h;
 
-  $("#pagos").innerHTML = sedeKeys.map(k => {
-    const s = C.sedes[k];
-    return `<article class="pago-card"><h3>${esc(s.nombre)}</h3>
-      <div class="price-row"><div class="price"><span>Inscripción</span><strong>${money(s.valores.inscripcion)}</strong></div>
-      <div class="price"><span>Nivel (8 clases)</span><strong>${money(s.valores.nivel)}</strong></div></div>
-      <div class="pago-datos"><p>${pagoHTML(s.pago)}</p>${qrHTML(s.pago)}</div></article>`;
-  }).join("");
+  /* =================== configuración desde el Libro Permanente =================== */
+  function aplicarConfig(k, cfg) {
+    CFG[k] = cfg; conteos[k] = cfg.conteo || {};
+    renderSedes(); renderCostos(); renderTraer();
+    if (typeof cards === "function" && sedeKey() === k) { cards().forEach(fillNivel); fillPago(); }
+  }
+  async function cargarConfig(k) {
+    const url = urlDe(k); if (!url) { renderSedes(); renderCostos(); return; }
+    try {
+      const j = await (await fetch(url + "?accion=config")).json();
+      if (!j.ok) throw new Error(j.error);
+      aplicarConfig(k, j.config);
+      try { localStorage.setItem(LS + k, JSON.stringify(j.config)); } catch (e) {}
+    } catch (e) { console.warn("No se pudo cargar la configuración de " + k, e); if (!CFG[k]) { renderSedes(); renderCostos(); } }
+  }
+  const nivelesSede = k => { const h = (CFG[k] && CFG[k].horarios) || []; return NIVELES.filter(n => h.some(x => x.nivel === n)); };
+  const horariosDe = (k, nivel) => ((CFG[k] && CFG[k].horarios) || []).filter(x => x.nivel === nivel);
+  const costoDe = (k, nivel) => { const c = (CFG[k] && CFG[k].costos) || []; return c.find(x => x.programa === nivel) || c.find(x => x.programa === "General") || { inscripcion: 0, nivel: 0 }; };
+  const avisarDe = k => (CFG[k] && CFG[k].avisar) || 3;
 
-  $("#sedes-list").innerHTML = sedeKeys.map(k => {
-    const s = C.sedes[k], hs = Object.entries(s.horarios);
-    const lista = hs.length
-      ? `<p class="hint">Toca un nivel para ver sus horarios.</p><div class="levels">${hs.map(([n, h]) =>
-          `<details class="lvl"><summary><span>${esc(n)}</span><small>${h.length} horario${h.length > 1 ? "s" : ""}</small></summary><ul>${h.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>`).join("")}</div>`
-      : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios disponibles en esta sede.</p>`;
-    return `<article class="sede"><div class="sede-head"><h3>${esc(s.nombre)}</h3><p>${esc(s.lugar)} · ${esc(s.ciudad)}</p></div>
-      <div class="sede-body">${lista}<div class="sede-btns">
-        <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(s.whatsapp, "Hola, quiero información sobre las clases de natación en la " + s.nombre)}">WhatsApp ${esc(s.whatsappTexto)}</a>
-        <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">Ver en el mapa</a></div></div></article>`;
-  }).join("");
-  $("#contact-btns").innerHTML = sedeKeys.map(k => `<a class="btn" target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, "Hola, quiero información sobre las clases de natación")}">WhatsApp ${esc(C.sedes[k].nombre.replace("Sede ", ""))}</a>`).join("")
+  function restantes(k, nivel, horario, excepto) {
+    const fila = horariosDe(k, nivel).find(x => x.horario === horario);
+    if (!fila || !fila.cupo) return Infinity;
+    const guardado = c => enviados.has(valOf(c, "documento"));
+    let usados = (conteos[k] || {})[clave(nivel, horario)] || 0;
+    $$(".alumno").forEach(c => { if (c !== excepto && !guardado(c) && valOf(c, "nivel") === nivel && valOf(c, "horario") === horario) usados++; });
+    if (excepto && guardado(excepto) && valOf(excepto, "nivel") === nivel && valOf(excepto, "horario") === horario) usados--;
+    return fila.cupo - usados;
+  }
+  const textoCupo = r => r <= 0 ? "LLENO" : r === 1 ? "¡queda 1 cupo!" : `¡quedan ${r} cupos!`;
+
+  /* =================== secciones de la página =================== */
+  $("#year").textContent = new Date().getFullYear();
+
+  function renderSedes() {
+    const abiertos = new Set($$("#sedes-list details[open]").map(d => d.dataset.k));
+    $("#sedes-list").innerHTML = sedeKeys.map(k => {
+      const s = C.sedes[k], cfg = CFG[k], avisar = avisarDe(k);
+      let lista;
+      if (!cfg) lista = urlDe(k) ? `<p class="hint">Cargando horarios…</p>` : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios de esta sede.</p>`;
+      else {
+        const niv = nivelesSede(k);
+        lista = niv.length ? `<p class="hint">Toca un nivel para ver sus horarios.</p><div class="levels">${niv.map(n => {
+          const hs = horariosDe(k, n), id = k + "|" + n;
+          const items = hs.map(x => {
+            const r = restantes(k, n, x.horario);
+            const tag = r <= 0 ? ` <span class="cupo lleno">Lleno</span>` : r <= avisar ? ` <span class="cupo">${r === 1 ? "Queda 1 cupo" : "Quedan " + r + " cupos"}</span>` : "";
+            return `<li>${esc(x.horario)}${tag}</li>`;
+          }).join("");
+          return `<details class="lvl" data-k="${esc(id)}"${abiertos.has(id) ? " open" : ""}><summary><span>${esc(n)}</span><small>${hs.length} horario${hs.length > 1 ? "s" : ""}</small></summary><ul>${items}</ul></details>`;
+        }).join("")}</div>` : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios de esta sede.</p>`;
+      }
+      return `<article class="sede"><div class="sede-head"><h3>${esc(s.nombre)}</h3><p>${esc(s.lugar)} · ${esc(s.ciudad)}</p></div>
+        <div class="sede-body">${lista}<div class="sede-btns">
+          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(s.whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${s.nombre}.`)}">WhatsApp ${esc(s.whatsappTexto)}</a>
+          <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">Ver en el mapa</a></div></div></article>`;
+    }).join("");
+  }
+
+  function renderCostos() {
+    $("#costos-list").innerHTML = sedeKeys.map(k => {
+      const s = C.sedes[k], cfg = CFG[k];
+      if (!cfg) return `<article class="pago-card"><h3>${esc(s.nombre)}</h3><p class="hint">${urlDe(k) ? "Cargando costos…" : "Escríbenos por WhatsApp para conocer los costos."}</p></article>`;
+      const gen = cfg.costos.find(c => c.programa === "General");
+      const otros = cfg.costos.filter(c => c.programa !== "General");
+      return `<article class="pago-card"><h3>${esc(s.nombre)}</h3>
+        ${gen ? `<div class="price-row"><div class="price"><span>Inscripción</span><strong>${money(gen.inscripcion)}</strong></div>
+        <div class="price"><span>Nivel (8 clases)</span><strong>${money(gen.nivel)}</strong></div></div>` : ""}
+        ${otros.map(c => `<div class="price price-wide"><span>${esc(c.programa)}</span><strong>${money(c.nivel)}</strong><small>${c.inscripcion ? "Inscripción " + money(c.inscripcion) : "Sin inscripción"}${c.nota && !/inscrip/i.test(c.nota) ? " · " + esc(c.nota) : ""}</small></div>`).join("")}
+      </article>`;
+    }).join("");
+  }
+
+  const ICONOS = [
+    [/traje|vestido|licra/, '<path d="M20 8c0 6 4 9 12 9s12-3 12-9h6l-3 12c-1 4 1 8 3 12l-4 22H18l-4-22c2-4 4-8 3-12L14 8z"/>'],
+    [/gorro/, '<path d="M10 40c0-14 10-26 22-26s22 12 22 26v4H10z"/><path d="M12 46h40v6H12z" opacity=".7"/>'],
+    [/chancla|sandalia/, '<ellipse cx="22" cy="34" rx="9" ry="20"/><ellipse cx="44" cy="34" rx="9" ry="20" opacity=".8"/><path d="M15 26q7 8 14 0M37 26q7 8 14 0" stroke="#fff" stroke-width="3" fill="none"/>'],
+    [/gafa|lente/, '<circle cx="20" cy="34" r="11"/><circle cx="44" cy="34" r="11"/><path d="M31 34h2" stroke="currentColor" stroke-width="5"/><path d="M4 30l5 2M60 30l-5 2" stroke="currentColor" stroke-width="4"/><circle cx="20" cy="34" r="6" fill="#fff" opacity=".5"/><circle cx="44" cy="34" r="6" fill="#fff" opacity=".5"/>'],
+    [/toalla/, '<rect x="14" y="10" width="36" height="44" rx="4"/><path d="M14 44h36" stroke="#fff" stroke-width="3"/>'],
+    [/bloqueador|protector/, '<rect x="22" y="14" width="20" height="40" rx="6"/><rect x="27" y="6" width="10" height="9" rx="2"/>']
+  ];
+  const icono = t => { const n = t.toLowerCase(); const f = ICONOS.find(([re]) => re.test(n)); return `<svg viewBox="0 0 64 64" aria-hidden="true" fill="currentColor">${f ? f[1] : '<path d="M14 33l12 12 24-26" stroke="currentColor" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'}</svg>`; };
+  function renderTraer() {
+    const k = CFG[principal] ? principal : sedeKeys.find(x => CFG[x]);
+    const items = (k && CFG[k].implementos && CFG[k].implementos.length) ? CFG[k].implementos : ["Traje de baño de licra", "Gorro de natación", "Chanclas", "Gafas (opcional)"];
+    $("#traer-grid").innerHTML = items.map((t, i) => {
+      const m = t.match(/^(.*?)\s*\((.*)\)\s*$/);
+      return `<div class="traer-item c${i % 4}">${icono(t)}<b>${esc(m ? m[1] : t)}</b>${m ? `<small>${esc(m[2])}</small>` : ""}</div>`;
+    }).join("");
+    $("#terms-implementos").textContent = items.join(", ") + ".";
+  }
+
+  renderSedes(); renderCostos(); renderTraer();
+  $("#contact-btns").innerHTML = sedeKeys.map(k => `<a class="btn" target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${C.sedes[k].nombre}.`)}">WhatsApp ${esc(C.sedes[k].nombre.replace("Sede ", ""))}</a>`).join("")
     + `<a class="btn" target="_blank" rel="noopener" href="${esc(C.instagram)}">Instagram</a>`;
-  $("#wa-float").href = wa(C.sedes[sedeKeys[0]].whatsapp, "Hola, quiero información sobre las clases de natación");
+  $("#wa-float").href = wa(C.sedes[principal].whatsapp, MSG);
 
   const menuBtn = $(".menu-btn"), nav = $(".nav");
   menuBtn.addEventListener("click", () => { const o = nav.classList.toggle("open"); menuBtn.setAttribute("aria-expanded", o); });
-  $$(".nav a").forEach(a => a.addEventListener("click", () => nav.classList.remove("open")));
+  $$(".nav a, .nav button").forEach(a => a.addEventListener("click", () => nav.classList.remove("open")));
 
-
-  /* ---------- formulario (varios alumnos por inscripción) ---------- */
-  const NIVELES = ["Pulpitos", "Pingüinos", "Ranas", "Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1)), ...Array.from({ length: 8 }, (_, i) => "Adultos " + (i + 1)), "Hidroaeróbicos"];
+  /* =================== formulario =================== */
   const STEPS = [["Contacto", "Sede y acudiente"], ["Alumnos", "Quiénes se inscriben"], ["Pago", "Comprobante"], ["Términos", "Autorizaciones"], ["Resumen", "Revisar y enviar"]];
   const MAX_ALUMNOS = 6;
-  const DRAFT = "mantarrayas_borrador_v2";
+  const DRAFT = "mantarrayas_borrador_v5";
   const form = $("#form"), sets = $$("fieldset", form), box = $("#alumnos");
-  const files = {};          // archivos leídos en base64, por nombre de campo
-  let cur = 0, maxReached = 0, uid = 0, enviados = new Set();
+  const files = {};
+  let cur = 0, maxReached = 0, uid = 0;
 
   $("#sede-choices").innerHTML = sedeKeys.map(k => `<label class="choice"><input type="radio" name="sede" value="${k}" required><span>${esc(C.sedes[k].nombre)}<small>${esc(C.sedes[k].ciudad)}</small></span></label>`).join("");
-  const sedeSel = () => C.sedes[form.querySelector('input[name="sede"]:checked')?.value];
+  function sedeKey() { return form.querySelector('input[name="sede"]:checked')?.value || ""; }
 
-  /* ---- tarjetas de alumno ---- */
   function alumnoHTML(id) {
     const n = f => `a${id}_${f}`;
     return `<article class="alumno" data-id="${id}">
       <div class="alumno-head"><h4>Alumno <span class="num"></span></h4><button type="button" class="link quitar">Quitar</button></div>
+      <div class="field"><label>¿Es la primera vez que entrena con nosotros este año? *</label>
+        <div class="choices choices-3">
+          <label class="choice"><input type="radio" name="${n("tipo")}" value="nuevo" required><span>Sí, es nuevo en el club<small>Nunca ha entrenado con nosotros</small></span></label>
+          <label class="choice"><input type="radio" name="${n("tipo")}" value="volvio"><span>Sí, pero ya estuvo antes<small>Entrenó con nosotros en años anteriores</small></span></label>
+          <label class="choice"><input type="radio" name="${n("tipo")}" value="este_anio"><span>No, ya entrenó este año<small>Viene de un nivel de este año</small></span></label>
+        </div></div>
       <div class="grid2">
         <div class="field"><label>Nombres *</label><input name="${n("nombres")}" required autocomplete="off"></div>
         <div class="field"><label>Apellidos *</label><input name="${n("apellidos")}" required autocomplete="off"></div>
@@ -68,48 +150,42 @@
         <div class="field"><label>Número de documento *</label><input name="${n("documento")}" inputmode="numeric" required></div>
         <div class="field"><label>Fecha de nacimiento *</label><input name="${n("nacimiento")}" type="date" required><small class="hint edad"></small></div>
         <div class="field"><label>Género *</label><select name="${n("genero")}" required><option value="">Selecciona…</option><option>Femenino</option><option>Masculino</option><option>Otro / Prefiero no decir</option></select></div>
+      </div>
+      <div class="verif" hidden>
+        <p class="verif-txt">Como ya estuvo en el club, buscamos el nivel que le corresponde según su última evaluación.</p>
+        <div class="verif-btns"><button type="button" class="btn btn-blue btn-sm buscar" data-modo="documento">Buscar su nivel</button>
+        <button type="button" class="btn btn-ghost btn-sm buscar por-nombre" data-modo="nombre" hidden>Buscar por nombre y apellidos</button></div>
+        <p class="verif-res" role="status"></p>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Nivel a matricular *</label><select name="${n("nivel")}" required></select></div>
+        <div class="field"><label>Horario *</label><select name="${n("horario")}" required><option value="">Primero elige el nivel</option></select><small class="cupo-msg"></small></div>
+      </div>
+      <p class="nivel-help"></p>
+      <div class="grid2">
         <div class="field"><label>Parentesco con el acudiente</label><select name="${n("parentesco")}"><option value="">Selecciona…</option><option>Hijo(a)</option><option>Es el mismo acudiente (adulto)</option><option>Otro familiar</option></select></div>
-        <div class="field"><label>Nivel a matricular *</label><select name="${n("nivel")}" class="sel-nivel" required></select></div>
-        <div class="field"><label>Horario *</label><select name="${n("horario")}" class="sel-horario" required><option value="">Primero elige el nivel</option></select></div>
-        <div class="field"><label>EPS o Sisbén *</label><input name="${n("eps")}" required></div>
-        <div class="field"><label>Condición médica, alergias o lesiones</label><input name="${n("salud")}" placeholder="Ninguna"></div>
+        <div class="field"><label>¿A qué EPS está afiliado el alumno? *</label><select name="${n("eps")}" required data-otro="1"><option value="">Selecciona…</option>${EPS_LISTA.map(o => `<option>${o}</option>`).join("")}<option value="Otro">Otra</option></select><input name="${n("eps")}_otro" class="otro-txt" placeholder="¿Cuál EPS?" hidden required></div>
+        <div class="field"><label>Condición médica o neurodivergencia</label><input name="${n("salud")}" placeholder="Ninguna"></div>
       </div>
-      <div class="field"><label>¿Es la primera vez que entrena con nosotros? *</label>
-        <div class="choices"><label class="choice"><input type="radio" name="${n("nuevo")}" value="Sí" required><span>Sí, es nuevo</span></label><label class="choice"><input type="radio" name="${n("nuevo")}" value="No"><span>No, ya estaba en el club</span></label></div></div>
-      <div class="docs-new grid2">
-        <div class="field"><label>Copia del documento de identidad *</label><input name="${n("f_doc")}" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo ${C.maxArchivoMB || 10} MB.</small></div>
-        <div class="field"><label>Certificado de EPS o Sisbén *</label><input name="${n("f_eps")}" type="file" accept="image/*,application/pdf" required><small class="hint">Se descarga en la página de ADRES.</small></div>
+      <div class="extras grid2"></div>
+      <div class="docs grid2">
+        <div class="field doc-doc"><label>Copia del documento de identidad *</label><input name="${n("f_doc")}" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo ${C.maxArchivoMB || 10} MB.</small></div>
+        <div class="field doc-eps"><label>Certificado de afiliación a EPS o Sisbén *</label><input name="${n("f_eps")}" type="file" accept="image/*,application/pdf" required><small class="hint">Se pide al inicio de cada semestre (enero y julio). Se descarga en la página de ADRES.</small></div>
       </div>
-      <p class="note-ok docs-old" hidden>Como ya estuvo en el club, no necesita volver a subir el documento ni el certificado de EPS.</p>
+      <p class="note-ok docs-nota" hidden></p>
     </article>`;
   }
-  const cards = () => $$(".alumno", box);
+  const EPS_LISTA = ["Sura", "Savia Salud", "Salud Total", "Nueva EPS", "Coosalud", "Sanitas", "Policía Nacional", "Sisbén"];
+  function cards() { return $$(".alumno", box); }
   const fieldOf = (card, f) => card.querySelector(`[name="a${card.dataset.id}_${f}"]`);
-  const valOf = (card, f) => {
-    if (f === "nuevo") return card.querySelector(`input[name="a${card.dataset.id}_nuevo"]:checked`)?.value || "";
+  function valOf(card, f) {
+    if (f === "tipo") return card.querySelector(`input[name="a${card.dataset.id}_tipo"]:checked`)?.value || "";
+    const el = fieldOf(card, f);
+    if (el && el.tagName === "SELECT" && el.value === "Otro" && el.dataset.otro) return (fieldOf(card, f + "_otro")?.value || "").trim();
     return (fieldOf(card, f)?.value || "").trim();
-  };
-
-  function fillNivel(card) {
-    const s = sedeSel(), sel = fieldOf(card, "nivel"), prev = sel.value;
-    const list = s && Object.keys(s.horarios).length ? Object.keys(s.horarios) : NIVELES;
-    sel.innerHTML = `<option value="">Selecciona…</option>` + list.map(x => `<option>${esc(x)}</option>`).join("");
-    if (list.includes(prev)) sel.value = prev;
-    fillHorario(card);
   }
-  function fillHorario(card) {
-    const s = sedeSel(), nivel = fieldOf(card, "nivel").value, sel = fieldOf(card, "horario"), prev = sel.value;
-    if (!nivel) { sel.innerHTML = `<option value="">Primero elige el nivel</option>`; return; }
-    const hs = s && s.horarios[nivel];
-    const opts = hs && hs.length ? hs : ["Por confirmar (te escribimos por WhatsApp)"];
-    sel.innerHTML = `<option value="">Selecciona…</option>` + opts.map(h => `<option>${esc(h)}</option>`).join("");
-    if (opts.includes(prev)) sel.value = prev; else if (opts.length === 1) sel.value = opts[0];
-  }
-  function toggleDocs(card) {
-    const antiguo = valOf(card, "nuevo") === "No";
-    card.querySelector(".docs-new").hidden = antiguo;
-    card.querySelector(".docs-old").hidden = !antiguo;
-  }
+  const esAntiguo = c => ["volvio", "este_anio"].includes(valOf(c, "tipo"));
+  const requiereVerificar = c => esAntiguo(c) && !!urlDe(sedeKey());
   function edadDe(v) {
     if (!v) return null;
     const b = new Date(v + "T00:00:00"), t = new Date();
@@ -117,6 +193,139 @@
     if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) e--;
     return e;
   }
+  function porEdad(e) {
+    if (e == null || e < 4) return [];
+    if (e <= 5) return ["Pulpitos"];
+    if (e <= 7) return ["Pingüinos"];
+    if (e <= 9) return ["Ranas"];
+    if (e < 18) return ["Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1))];
+    return [...Array.from({ length: 9 }, (_, i) => "Adultos " + i), "Hidroaeróbicos"];
+  }
+
+  /* qué niveles puede tomar este alumno */
+  function permitidos(card) {
+    const k = sedeKey(), tipo = valOf(card, "tipo"), e = edadDe(valOf(card, "nacimiento"));
+    if (!k) return { lista: [], ph: "Primero elige la sede (paso 1)" };
+    if (!CFG[k]) return { lista: [], ph: urlDe(k) ? "Cargando horarios…" : "Sin horarios en línea" };
+    if (!tipo) return { lista: [], ph: "Primero responde si es la primera vez" };
+    let ok;
+    if (tipo === "nuevo") {
+      if (e == null) return { lista: [], ph: "Primero escribe la fecha de nacimiento" };
+      ok = porEdad(e);
+      if (!ok.length) return { lista: [], ph: "Menores de 4 años: escríbenos" };
+    } else if (requiereVerificar(card)) {
+      if (card.dataset.ver !== "ok") return { lista: [], ph: "Primero busca su nivel ↑" };
+      ok = JSON.parse(card.dataset.niveles || "[]");
+      if (e != null && e >= 18) ok = ok.concat("Hidroaeróbicos");
+    } else ok = NIVELES;
+    const lista = nivelesSede(k).filter(n => ok.includes(n));
+    return { lista, ph: lista.length ? "Selecciona…" : "No hay horarios para su nivel en esta sede" };
+  }
+
+  function fillNivel(card) {
+    const sel = fieldOf(card, "nivel"), prev = sel.value, { lista, ph } = permitidos(card);
+    sel.innerHTML = `<option value="">${esc(ph)}</option>` + lista.map(x => `<option>${esc(x)}</option>`).join("");
+    sel.disabled = !lista.length;
+    if (lista.includes(prev)) sel.value = prev; else if (lista.length === 1) sel.value = lista[0];
+    const k = sedeKey(), help = card.querySelector(".nivel-help");
+    help.innerHTML = k ? `¿Tienes dudas sobre el nivel? <a target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, `Hola, vengo de la página web y tengo una duda sobre el nivel para inscribir en la ${C.sedes[k].nombre}.`)}">Escríbenos al WhatsApp de la ${esc(C.sedes[k].nombre)}</a>.` : "";
+    fillHorario(card); toggleDocs(card);
+  }
+  function fillHorario(card) {
+    const k = sedeKey(), nivel = fieldOf(card, "nivel").value, sel = fieldOf(card, "horario"), prev = sel.value;
+    const msg = card.querySelector(".cupo-msg"); msg.textContent = ""; msg.className = "cupo-msg";
+    if (!nivel) { sel.innerHTML = `<option value="">Primero elige el nivel</option>`; sel.disabled = true; return; }
+    sel.disabled = false;
+    const hs = horariosDe(k, nivel).map(x => x.horario), avisar = avisarDe(k);
+    sel.innerHTML = `<option value="">Selecciona…</option>` + hs.map(h => {
+      const r = restantes(k, nivel, h, card);
+      return `<option value="${esc(h)}"${r <= 0 ? " disabled" : ""}>${esc(h + (r <= avisar ? " — " + textoCupo(r) : ""))}</option>`;
+    }).join("");
+    const libres = hs.filter(h => restantes(k, nivel, h, card) > 0);
+    if (libres.includes(prev)) sel.value = prev; else if (libres.length === 1 && hs.length === 1) sel.value = hs[0];
+    if (!libres.length) { msg.textContent = "Todos los horarios de este nivel están llenos. Escríbenos por WhatsApp para la lista de espera."; msg.classList.add("alerta"); }
+    else if (sel.value) { const r = restantes(k, nivel, sel.value, card); if (r <= avisar) { msg.textContent = r === 1 ? "¡Queda 1 cupo en este horario!" : `¡Quedan ${r} cupos en este horario!`; msg.classList.add("alerta"); } }
+  }
+  const refreshHorarios = excepto => cards().forEach(c => { if (c !== excepto) fillHorario(c); });
+
+  /* documentos: cuáles se piden */
+  function docsPedidos(card) {
+    const k = sedeKey(), cfg = CFG[k];
+    if (!esAntiguo(card) || !urlDe(k) || !cfg || cfg.pedirTodos) return { doc: true, eps: true };
+    if (card.dataset.ver !== "ok") return { doc: false, eps: false, esperar: true };
+    return { doc: card.dataset.tieneDoc !== "1", eps: card.dataset.epsVigente !== "1" };
+  }
+  function toggleDocs(card) {
+    const p = docsPedidos(card), cfg = CFG[sedeKey()], nota = card.querySelector(".docs-nota");
+    card.querySelector(".doc-doc").hidden = !p.doc;
+    card.querySelector(".doc-eps").hidden = !p.eps;
+    const txt = [];
+    if (esAntiguo(card) && cfg && cfg.pedirTodos) txt.push("En este periodo pedimos documento y certificado de EPS actualizados a todos los alumnos.");
+    else if (!p.esperar && esAntiguo(card)) {
+      if (!p.doc) txt.push("Usaremos el documento de identidad que ya nos enviaste.");
+      if (!p.eps) txt.push("Su certificado de EPS de este semestre ya está registrado.");
+    }
+    nota.textContent = txt.join(" "); nota.hidden = !txt.length;
+  }
+  /* preguntas propias de cada sede (config.js → camposExtra) */
+  function fillExtras(card) {
+    const k = sedeKey(), campos = (C.sedes[k] && C.sedes[k].camposExtra) || [], cont = card.querySelector(".extras");
+    const prev = {}; campos.forEach(c => prev[c.id] = valOf(card, c.id));
+    cont.innerHTML = campos.map(c => {
+      const n = `a${card.dataset.id}_${c.id}`;
+      return `<div class="field"><label>${esc(c.etiqueta)}${c.requerido ? " *" : ""}</label>
+        <select name="${n}"${c.requerido ? " required" : ""}${c.otro ? ' data-otro="1"' : ""}><option value="">Selecciona…</option>${c.opciones.map(o => `<option>${esc(o)}</option>`).join("")}${c.otro ? "<option>Otro</option>" : ""}</select>
+        ${c.otro ? `<input name="${n}_otro" class="otro-txt" placeholder="¿Cuál?" hidden${c.requerido ? " required" : ""}>` : ""}</div>`;
+    }).join("");
+    cont.hidden = !campos.length;
+    campos.forEach(c => setExtra(card, c, prev[c.id]));
+  }
+  function setExtra(card, c, v) {
+    const sel = fieldOf(card, c.id); if (!sel || !v) return;
+    if (c.opciones.includes(v)) sel.value = v;
+    else if (c.otro) { sel.value = "Otro"; fieldOf(card, c.id + "_otro").value = v; }
+    const t = fieldOf(card, c.id + "_otro"); if (t) t.hidden = sel.value !== "Otro";
+  }
+  function toggleTipo(card) {
+    card.querySelector(".verif").hidden = !requiereVerificar(card);
+    fillNivel(card);
+  }
+  function resetVerif(card) {
+    if (!card.dataset.ver) return;
+    ["ver", "niveles", "tieneDoc", "epsVigente"].forEach(x => delete card.dataset[x]);
+    const res = card.querySelector(".verif-res"); res.textContent = ""; res.className = "verif-res";
+    card.querySelector(".por-nombre").hidden = true;
+    fillNivel(card);
+  }
+
+  async function buscarNivel(card, modo) {
+    const res = card.querySelector(".verif-res"), btnNombre = card.querySelector(".por-nombre"), url = urlDe(sedeKey());
+    const doc = valOf(card, "documento"), nac = valOf(card, "nacimiento"), tel = form.whatsapp.value.replace(/\D/g, "");
+    res.className = "verif-res";
+    const mal = t => { res.textContent = t; res.classList.add("mal"); };
+    if (!nac) return mal("Escribe primero la fecha de nacimiento del alumno.");
+    if (modo === "documento" && !doc) return mal("Escribe primero el número de documento.");
+    if (modo === "nombre" && (!valOf(card, "nombres") || !valOf(card, "apellidos"))) return mal("Escribe nombres y apellidos tal como se inscribió antes.");
+    res.textContent = "Buscando…";
+    const q = new URLSearchParams({ accion: "buscar", modo, documento: doc, nacimiento: nac, whatsapp: tel, nombres: valOf(card, "nombres"), apellidos: valOf(card, "apellidos") });
+    try {
+      const j = await (await fetch(`${url}?${q}`)).json();
+      if (!j.ok) throw new Error(j.error);
+      if (!j.encontrado) {
+        if (modo === "documento") { mal("No encontramos ese número de documento. Revísalo, o búscalo por nombre y apellidos."); btnNombre.hidden = false; }
+        else mal("Tampoco lo encontramos por nombre. Revisa los datos, inscríbelo como nuevo o escríbenos por WhatsApp.");
+        return;
+      }
+      if (!j.verificado) return mal("Encontramos el registro, pero la fecha de nacimiento (o el WhatsApp del acudiente) no coincide con la que tenemos. Revísala o escríbenos por WhatsApp.");
+      Object.assign(card.dataset, { ver: "ok", niveles: JSON.stringify(j.niveles), tieneDoc: j.tieneDoc ? "1" : "0", epsVigente: j.epsVigente ? "1" : "0" });
+      res.classList.add("bien");
+      res.textContent = j.niveles.length === 1 ? `✓ Nivel que le corresponde: ${j.niveles[0]}.` : `✓ Aún no tenemos registrada su evaluación final. Puede seguir en ${j.niveles[0]}, o pasar a ${j.niveles[1]} si el profesor le dijo que pasaba al siguiente nivel.`;
+      btnNombre.hidden = true;
+      fillNivel(card);
+      if (fieldOf(card, "nivel").disabled) { res.textContent += " Ese nivel no tiene horarios abiertos en esta sede; escríbenos por WhatsApp."; res.className = "verif-res mal"; }
+    } catch (e) { console.error(e); mal("No pudimos consultar en este momento. Intenta de nuevo o escríbenos por WhatsApp."); }
+  }
+
   function renumber() {
     const cs = cards();
     cs.forEach((c, i) => { c.querySelector(".num").textContent = i + 1; c.querySelector(".quitar").hidden = cs.length === 1; });
@@ -127,52 +336,61 @@
     const id = ++uid;
     box.insertAdjacentHTML("beforeend", alumnoHTML(id));
     const card = box.lastElementChild;
-    fillNivel(card);
-    if (data) {
-      for (const [k, v] of Object.entries(data)) {
-        if (k === "nuevo") { const r = card.querySelector(`input[name="a${id}_nuevo"][value="${v}"]`); if (r) r.checked = true; continue; }
-        const el = fieldOf(card, k); if (!el) continue;
-        el.value = v; if (k === "nivel") fillHorario(card);
-      }
-      if (data.horario) fieldOf(card, "horario").value = data.horario;
+    fillExtras(card);
+    const extras = (C.sedes[sedeKey()] && C.sedes[sedeKey()].camposExtra) || [];
+    if (data) for (const [k, v] of Object.entries(data)) {
+      const ex = extras.find(c => c.id === k); if (ex) { setExtra(card, ex, v); continue; }
+      if (k === "tipo") { const r = card.querySelector(`input[name="a${id}_tipo"][value="${v}"]`); if (r) r.checked = true; continue; }
+      if (k === "nivel" || k === "horario") continue;
+      const el = fieldOf(card, k); if (el) el.value = v;
     }
-    toggleDocs(card);
-    fieldOf(card, "nacimiento").dispatchEvent(new Event("change", { bubbles: true }));
+    toggleTipo(card);
+    if (data && data.nivel && !requiereVerificar(card)) { fieldOf(card, "nivel").value = data.nivel; fillHorario(card); if (data.horario) fieldOf(card, "horario").value = data.horario; }
+    const ed = edadDe(valOf(card, "nacimiento")); card.querySelector(".edad").textContent = ed != null && ed >= 0 ? ed + " años" : "";
     renumber();
     return card;
   }
   box.addEventListener("change", e => {
     const card = e.target.closest(".alumno"); if (!card) return;
     const name = e.target.name || "";
-    if (name.endsWith("_nivel")) fillHorario(card);
-    if (name.endsWith("_nuevo")) toggleDocs(card);
-    if (name.endsWith("_nacimiento")) { const ed = edadDe(e.target.value); card.querySelector(".edad").textContent = ed != null && ed >= 0 ? ed + " años" : ""; }
+    if (name.endsWith("_tipo")) { resetVerif(card); toggleTipo(card); }
+    if (e.target.dataset.otro) { const t = fieldOf(card, name.replace(/^a\d+_/, "") + "_otro"); if (t) { t.hidden = e.target.value !== "Otro"; if (!t.hidden) t.focus(); } }
+    if (name.endsWith("_nacimiento")) { const ed = edadDe(e.target.value); card.querySelector(".edad").textContent = ed != null && ed >= 0 ? ed + " años" : ""; fillNivel(card); }
+    if (name.endsWith("_nivel") || name.endsWith("_horario")) { fillHorario(card); refreshHorarios(card); fillPago(); }
+  });
+  box.addEventListener("input", e => {
+    const card = e.target.closest(".alumno"); if (!card) return;
+    if (/_(documento|nacimiento|nombres|apellidos)$/.test(e.target.name || "")) resetVerif(card);
   });
   box.addEventListener("click", e => {
+    const card = e.target.closest(".alumno"); if (!card) return;
+    if (e.target.classList.contains("buscar")) { buscarNivel(card, e.target.dataset.modo); return; }
     if (!e.target.classList.contains("quitar")) return;
-    const card = e.target.closest(".alumno");
     $$('input[type="file"]', card).forEach(i => delete files[i.name]);
-    card.remove(); renumber(); saveDraft();
+    card.remove(); renumber(); refreshHorarios(); saveDraft();
   });
-  $("#add-alumno").addEventListener("click", () => {
-    const card = addAlumno();
-    card.scrollIntoView({ behavior: "smooth", block: "start" });
-    fieldOf(card, "nombres").focus({ preventScroll: true });
-  });
+  $("#add-alumno").addEventListener("click", () => addAlumno().scrollIntoView({ behavior: "smooth", block: "start" }));
 
-  /* ---- pago ---- */
+  /* pago */
+  const pagoHTML = p => `<strong>${esc(p.banco)}</strong><br>Número: <strong>${esc(p.cuenta)}</strong>` + (p.llave ? `<br>Llave: <strong>${esc(p.llave)}</strong>` : "") + `<br>A nombre de ${esc(p.titular)}`;
+  const qrHTML = p => p.qr ? `<img class="qr" src="${esc(p.qr)}" alt="Código QR para pagar" onerror="this.remove()">` : "";
   function fillPago() {
-    const s = sedeSel(), n = Math.max(cards().length, 1);
-    if (!s) { $("#pago-inline").innerHTML = `<p style="margin:0">Primero elige la sede en el paso 1.</p>`; return; }
-    const total = s.valores.inscripcion * n;
+    const k = sedeKey(), cfg = CFG[k];
+    if (!k) { $("#pago-inline").innerHTML = `<p style="margin:0">Primero elige la sede en el paso 1.</p>`; return; }
+    if (!cfg) { $("#pago-inline").innerHTML = `<p style="margin:0">Escríbenos al WhatsApp ${esc(C.sedes[k].whatsappTexto)} para recibir los datos de pago.</p>`; return; }
+    const filas = cards().filter(c => valOf(c, "nivel")).map(c => {
+      const n = valOf(c, "nivel"), co = costoDe(k, n);
+      return `<li><b>${esc(valOf(c, "nombres") || "Alumno")}</b> — ${esc(n)}: ${co.inscripcion ? "inscripción " + money(co.inscripcion) + " · " : "sin inscripción · "}${n === "Hidroaeróbicos" ? "valor" : "nivel"} ${money(co.nivel)}</li>`;
+    }).join("");
     $("#pago-inline").innerHTML = `<div class="pago-datos"><div>
-      <p style="margin:0 0 8px">Paga la inscripción de ${n === 1 ? "<strong>1 alumno</strong>" : `<strong>${n} alumnos</strong> (${n} × ${money(s.valores.inscripcion)})`}: <strong class="total">${money(total)}</strong> a la cuenta de la <strong>${esc(s.nombre)}</strong>, y sube el comprobante.</p>
-      <p style="margin:0 0 8px" class="hint">El valor del nivel (${money(s.valores.nivel)} por alumno) se paga a más tardar el primer día de clase.</p>
-      <p style="margin:0">${pagoHTML(s.pago)}</p></div>${qrHTML(s.pago)}</div>`;
+      <p style="margin:0 0 8px">Realiza el pago a la cuenta de la <strong>${esc(C.sedes[k].nombre)}</strong> y sube el comprobante.</p>
+      <p style="margin:0">${pagoHTML(cfg.pago)}</p></div>${qrHTML(cfg.pago)}</div>
+      ${filas ? `<p class="hint" style="margin:12px 0 4px">Valores de referencia:</p><ul class="ref-list">${filas}</ul>` : ""}
+      <p class="hint" style="margin:6px 0 0">La inscripción se paga al inscribirse; el nivel, a más tardar el primer día de clase.</p>`;
   }
-  $$('input[name="sede"]').forEach(r => r.addEventListener("change", () => { cards().forEach(fillNivel); fillPago(); }));
+  $$('input[name="sede"]').forEach(r => r.addEventListener("change", () => { cards().forEach(c => { fillExtras(c); resetVerif(c); toggleTipo(c); }); fillPago(); }));
 
-  /* ---- archivos (base64 para el Apps Script) ---- */
+  /* archivos (base64 para el Apps Script) */
   form.addEventListener("change", e => {
     const inp = e.target; if (inp.type !== "file") return;
     const f = inp.files[0]; delete files[inp.name]; $("#error").textContent = ""; if (!f) return;
@@ -182,7 +400,7 @@
     r.readAsDataURL(f);
   });
 
-  /* ---- pasos ---- */
+  /* pasos */
   function renderSteps() {
     $("#steps").innerHTML = STEPS.map(([t, s], i) => `<div class="step ${i === cur ? "active" : i <= maxReached ? "ok" : ""}" data-i="${i}"><span class="n">${i < cur ? "✓" : i + 1}</span><span><b>${t}</b><small>${i === cur ? "En curso" : i < cur ? "Listo" : s}</small></span></div>`).join("");
     $$("#steps .step.ok").forEach(el => el.addEventListener("click", () => go(+el.dataset.i)));
@@ -195,13 +413,16 @@
   }
   function go(i, scroll = true) {
     sets.forEach((f, k) => f.hidden = k !== i); cur = i; maxReached = Math.max(maxReached, i);
-    $("#error").textContent = ""; if (i === STEPS.length - 1) buildSummary(); renderSteps();
+    $("#error").textContent = ""; if (i === 2) fillPago(); if (i === STEPS.length - 1) buildSummary(); renderSteps();
     if (scroll) $("#form").scrollIntoView({ behavior: "smooth", block: "start" });
   }
-
   function validate(i) {
     const fs = sets[i]; let msg = "";
     $$(".invalid", fs).forEach(e => e.classList.remove("invalid"));
+    if (i === 1) {
+      const sv = cards().findIndex(c => requiereVerificar(c) && c.dataset.ver !== "ok");
+      if (sv >= 0) { $("#error").textContent = `Alumno ${sv + 1}: toca "Buscar su nivel" para confirmar el nivel que le corresponde.`; return false; }
+    }
     for (const el of $$("input,select", fs)) {
       if (el.closest("[hidden]")) continue;
       if (el.type === "radio") { if (el.required && !form.querySelector(`input[name="${el.name}"]:checked`)) msg = msg || "Responde todas las preguntas obligatorias (marcadas con *)."; continue; }
@@ -213,36 +434,37 @@
       for (const c of cards()) { const e = edadDe(valOf(c, "nacimiento")); if (e == null || e < 2 || e > 100) { fieldOf(c, "nacimiento").classList.add("invalid"); msg = "Revisa la fecha de nacimiento."; break; } }
       const docs = cards().map(c => valOf(c, "documento"));
       if (!msg && new Set(docs).size !== docs.length) msg = "Hay dos alumnos con el mismo número de documento.";
+      if (!msg) for (const c of cards()) if (restantes(sedeKey(), valOf(c, "nivel"), valOf(c, "horario"), c) <= 0) { fieldOf(c, "horario").classList.add("invalid"); msg = `No hay cupo en ${valOf(c, "nivel")} — ${valOf(c, "horario")} para todos los alumnos. Elige otro horario.`; break; }
     }
     $("#error").textContent = msg; return !msg;
   }
 
-  /* ---- datos ---- */
+  /* datos */
   const CONTACTO = ["acudiente", "whatsapp", "correo", "barrio", "fuente"];
-  const CAMPOS = ["nombres", "apellidos", "tipoDoc", "documento", "nacimiento", "genero", "parentesco", "nivel", "horario", "eps", "salud", "nuevo"];
+  const CAMPOS = ["tipo", "nombres", "apellidos", "tipoDoc", "documento", "nacimiento", "genero", "parentesco", "nivel", "horario", "eps", "salud", "grupo", "comuna"];
+  const TIPO_TXT = { nuevo: "Nuevo en el club", volvio: "Estuvo en años anteriores", este_anio: "Ya entrenó este año" };
   function contacto() {
-    const d = { sede: form.querySelector('input[name="sede"]:checked')?.value || "" };
+    const d = { sede: sedeKey() };
     CONTACTO.forEach(k => d[k] = form.elements[k].value.trim());
-    ["terminos", "datos", "imagen"].forEach(k => d[k] = form.elements[k].checked ? form.elements[k].value : "No");
+    ["terminos", "datos"].forEach(k => d[k] = form.elements[k].checked ? form.elements[k].value : "No");
     return d;
   }
   const alumnoData = c => Object.fromEntries(CAMPOS.map(f => [f, valOf(c, f)]));
-
   function buildSummary() {
-    const d = contacto(), s = C.sedes[d.sede], cs = cards();
+    const d = contacto(), s = C.sedes[d.sede];
     let h = `<dl class="summary"><dt>Sede</dt><dd>${esc(s?.nombre)}</dd><dt>Acudiente</dt><dd>${esc(d.acudiente)}</dd><dt>WhatsApp</dt><dd>${esc(d.whatsapp)}</dd>${d.correo ? `<dt>Correo</dt><dd>${esc(d.correo)}</dd>` : ""}<dt>Barrio</dt><dd>${esc(d.barrio)}</dd></dl>`;
-    h += cs.map((c, i) => {
-      const a = alumnoData(c), e = edadDe(a.nacimiento), docs = a.nuevo === "No" ? "Ya registrados en el club" : ["f_doc", "f_eps"].map(k => files[`a${c.dataset.id}_${k}`] ? "✓ " + esc(files[`a${c.dataset.id}_${k}`].name) : "✗ falta").join(" · ");
-      return `<div class="sum-alumno"><h4>Alumno ${i + 1}: ${esc(a.nombres)} ${esc(a.apellidos)}</h4><p>${esc(a.tipoDoc)} ${esc(a.documento)} · ${e} años · ${esc(a.genero)}<br><strong>${esc(a.nivel)}</strong> — ${esc(a.horario)} · Primera vez: ${esc(a.nuevo)}<br>EPS: ${esc(a.eps)}${a.salud ? " · Salud: " + esc(a.salud) : ""}<br><small class="hint">Documentos: ${docs}</small></p></div>`;
+    h += cards().map((c, i) => {
+      const a = alumnoData(c), e = edadDe(a.nacimiento), p = docsPedidos(c);
+      const docs = [p.doc ? (files[`a${c.dataset.id}_f_doc`] ? "✓ documento" : "✗ falta documento") : "documento ya registrado",
+        p.eps ? (files[`a${c.dataset.id}_f_eps`] ? "✓ certificado EPS" : "✗ falta certificado EPS") : "EPS vigente registrada"].join(" · ");
+      return `<div class="sum-alumno"><h4>Alumno ${i + 1}: ${esc(a.nombres)} ${esc(a.apellidos)}</h4><p>${esc(a.tipoDoc)} ${esc(a.documento)} · ${e} años · ${esc(a.genero)} · ${TIPO_TXT[a.tipo] || ""}<br><strong>${esc(a.nivel)}</strong> — ${esc(a.horario)}<br>EPS: ${esc(a.eps)}${a.salud ? " · " + esc(a.salud) : ""}${a.grupo ? "<br>Grupo poblacional: " + esc(a.grupo) : ""}${a.comuna ? " · " + esc(a.comuna) : ""}<br><small class="hint">${docs}</small></p></div>`;
     }).join("");
-    h += `<p class="sum-total">Total inscripción: <strong>${money((s?.valores.inscripcion || 0) * cs.length)}</strong> · Comprobante: ${files.f_pago ? "✓ " + esc(files.f_pago.name) : "✗ falta"}</p>`;
+    h += `<p class="sum-total">Comprobante de pago: ${files.f_pago ? "✓ " + esc(files.f_pago.name) : "✗ falta"}</p>`;
     $("#summary").innerHTML = h;
   }
 
-  /* ---- borrador (solo texto, no archivos) ---- */
-  function saveDraft() {
-    try { localStorage.setItem(DRAFT, JSON.stringify({ c: contacto(), a: cards().map(alumnoData) })); } catch (e) {}
-  }
+  /* borrador */
+  function saveDraft() { try { localStorage.setItem(DRAFT, JSON.stringify({ c: contacto(), a: cards().map(alumnoData) })); } catch (e) {} }
   function loadDraft() {
     let d; try { d = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
     if (!d) { addAlumno(); return; }
@@ -251,11 +473,7 @@
     (d.a && d.a.length ? d.a : [null]).forEach(a => addAlumno(a));
   }
   form.addEventListener("input", saveDraft); form.addEventListener("change", saveDraft);
-
-  function reset() {
-    form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set();
-    addAlumno(); fillPago(); maxReached = 0;
-  }
+  function reset() { form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set(); addAlumno(); fillPago(); maxReached = 0; }
   $("#clear").addEventListener("click", () => { try { localStorage.removeItem(DRAFT); } catch (e) {} reset(); go(0); });
   $("#prev").addEventListener("click", () => cur > 0 && go(cur - 1));
   $("#next").addEventListener("click", async () => {
@@ -264,42 +482,196 @@
     await send();
   });
 
-  /* ---- envío: una fila por alumno ---- */
+  /* envío: una fila por alumno */
   async function send() {
-    const btn = $("#next"), d = contacto(), sede = C.sedes[d.sede], url = sede.appsScriptUrl || C.APPS_SCRIPT_URL, cs = cards();
+    const btn = $("#next"), d = contacto(), k = d.sede, sede = C.sedes[k], url = urlDe(k), cs = cards();
     btn.disabled = true; $("#error").textContent = "";
     try {
       for (let i = 0; i < cs.length; i++) {
-        const c = cs[i], a = alumnoData(c);
+        const c = cs[i], a = alumnoData(c), p = docsPedidos(c);
         if (enviados.has(a.documento)) continue;
         btn.textContent = `Enviando ${i + 1} de ${cs.length}…`;
         const archivos = { f_pago: files.f_pago };
-        if (a.nuevo !== "No") { archivos.f_doc = files[`a${c.dataset.id}_f_doc`]; archivos.f_eps = files[`a${c.dataset.id}_f_eps`]; }
-        const payload = { ...d, ...a, parentesco: a.parentesco, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), periodo: C.periodo, files: archivos };
+        if (p.doc) archivos.f_doc = files[`a${c.dataset.id}_f_doc`];
+        if (p.eps) archivos.f_eps = files[`a${c.dataset.id}_f_eps`];
+        const payload = { ...d, ...a, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), files: archivos };
         if (url) {
-          const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
-          const j = await res.json(); if (!j.ok) throw new Error(j.error || "Error al guardar");
-        } else {
-          await new Promise(r => setTimeout(r, 500));
-          console.warn("Modo prueba: configura appsScriptUrl en config.js para guardar las inscripciones.");
-        }
+          const j = await (await fetch(url, { method: "POST", body: JSON.stringify(payload) })).json();
+          if (j.lleno) { await cargarConfig(k); throw Object.assign(new Error("lleno"), { aviso: `${a.nombres}: el horario ${a.nivel} — ${a.horario} se llenó mientras completabas el formulario. Vuelve al paso 2 y elige otro horario.` }); }
+          if (!j.ok) throw Object.assign(new Error(j.error), { aviso: j.error });
+        } else { await new Promise(r => setTimeout(r, 400)); console.warn("Modo prueba: falta appsScriptUrl en config.js"); }
         enviados.add(a.documento);
+        conteos[k] = conteos[k] || {}; conteos[k][clave(a.nivel, a.horario)] = (conteos[k][clave(a.nivel, a.horario)] || 0) + 1;
       }
       try { localStorage.removeItem(DRAFT); } catch (e) {}
+      renderSedes();
       const lista = cs.map(c => { const a = alumnoData(c); return `${a.nombres.split(" ")[0]} (${a.nivel}, ${a.horario})`; });
-      $("#done-txt").textContent = `Quedaron inscritos en la ${sede.nombre}: ${lista.join("; ")}.` + (url ? " Te confirmaremos por WhatsApp." : " (Modo prueba: no se guardó.)");
-      $("#done-wa").href = wa(sede.whatsapp, `Hola, acabo de inscribir en la ${sede.nombre} a: ${cs.map(c => { const a = alumnoData(c); return `${a.nombres} ${a.apellidos} (${a.nivel}, ${a.horario})`; }).join("; ")}.`);
+      $("#done-txt").textContent = `Quedaron inscritos en la ${sede.nombre}: ${lista.join("; ")}.` + (url ? " Revisaremos tu comprobante de pago y documentación, y te escribiremos por WhatsApp para confirmar la inscripción." : " (Modo prueba: no se guardó.)");
+      const grupo = CFG[k] && CFG[k].grupo;
+      $("#done-grupo").href = grupo || wa(sede.whatsapp, MSG);
+      $("#done-grupo").textContent = grupo ? "Únete al grupo de WhatsApp" : "Escríbenos por WhatsApp";
       sets.forEach(f => f.hidden = true); $("#actions").hidden = true; $("#done").hidden = false;
       $("#bar").style.width = "100%"; $("#step-count").textContent = "Completado";
-      $$("#steps .step").forEach(s => { s.className = "step ok"; s.querySelector(".n").textContent = "✓"; });
+      $$("#steps .step").forEach(s => { s.className = "step ok"; s.querySelector(".n").textContent = "✓"; const sm = s.querySelector("small"); if (sm) sm.textContent = "Listo"; });
     } catch (e) {
       console.error(e);
-      const ok = enviados.size;
-      $("#error").textContent = (ok ? `Se guardaron ${ok} de ${cs.length} alumnos. ` : "") + "No se pudo terminar el envío. Revisa tu conexión y toca de nuevo Enviar (no se duplicarán los que ya se guardaron), o escríbenos por WhatsApp.";
+      $("#error").textContent = (enviados.size ? `Se guardaron ${enviados.size} de ${cs.length} alumnos. ` : "") +
+        (e.aviso || "No se pudo terminar el envío. Revisa tu conexión y toca de nuevo Enviar (no se duplicarán los que ya se guardaron), o escríbenos por WhatsApp.");
       renderSteps();
     } finally { btn.disabled = false; }
   }
   $("#again").addEventListener("click", () => { reset(); $("#done").hidden = true; $("#actions").hidden = false; go(0); });
 
+  /* =================== panel de administrador =================== */
+  const A = { token: "", sede: "", datos: null, tab: "horarios" };
+  const adm = $("#admin"), admBody = $("#admin-body");
+  const DIAS = ["Sábados", "Domingos", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
+  function abrevJS(nivel, dia, hora) {
+    const base = { "Pulpitos": "Pu", "Pingüinos": "Pi", "Ranas": "Ra", "Tiburones": "Ti", "Hidroaeróbicos": "Hi" }[nivel]
+      || ((/^Nivel (\d+)/.exec(nivel) || [])[1] ? "N" + /^Nivel (\d+)/.exec(nivel)[1] : (/^Adultos (\d+)/.exec(nivel) || [])[1] != null ? "A" + /^Adultos (\d+)/.exec(nivel)[1] : String(nivel).slice(0, 2));
+    const h = String(hora).match(/\d+/);
+    return base + String(dia || "").normalize("NFD").charAt(0).toUpperCase() + (h ? Number(h[0]) : "");
+  }
+  async function admPost(body) {
+    const j = await (await fetch(urlDe(A.sede), { method: "POST", body: JSON.stringify(body) })).json();
+    if (!j.ok) { if (/sesi[oó]n/i.test(j.error || "")) { A.token = ""; admLogin(j.error); } throw new Error(j.error); }
+    return j;
+  }
+  function admLogin(err) {
+    const sedes = sedeKeys.filter(urlDe);
+    admBody.innerHTML = `<form class="adm-login" id="adm-login">
+      <p class="hint">Entra con el usuario y la contraseña de la pestaña <b>Usuarios</b> del Libro Permanente (rol Administrador).</p>
+      <div class="field"><label>Sede</label><select name="sede">${sedes.map(k => `<option value="${k}">${esc(C.sedes[k].nombre)}</option>`).join("")}</select></div>
+      <div class="field"><label>Usuario</label><input name="usuario" required autocomplete="username"></div>
+      <div class="field"><label>Contraseña</label><input name="clave" type="password" required autocomplete="current-password"></div>
+      <p class="error">${esc(err || (sedes.length ? "" : "Primero configura appsScriptUrl en config.js."))}</p>
+      <button class="btn btn-blue" type="submit">Entrar</button></form>`;
+    $("#adm-login").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const f = ev.target, b = f.querySelector("button"); b.disabled = true; b.textContent = "Entrando…";
+      A.sede = f.sede.value;
+      try {
+        const j = await admPost({ accion: "login", usuario: f.usuario.value, clave: f.clave.value });
+        A.token = j.token; A.datos = j; A.usuario = f.usuario.value; admPanel();
+      } catch (e) { f.querySelector(".error").textContent = e.message; b.disabled = false; b.textContent = "Entrar"; }
+    });
+  }
+  function admPanel(msg) {
+    const d = A.datos, tabs = [["horarios", "Horarios y cupos"], ["costos", "Costos"], ["general", "Pagos y datos generales"], ["ciclos", "Ciclos"]];
+    admBody.innerHTML = `<div class="adm-head"><div><b>${esc(C.sedes[A.sede].nombre)}</b> · ${esc(A.usuario)} · periodo ${esc(d.periodo)}</div>
+      <div class="adm-links"><a href="${esc(d.urlLibro)}" target="_blank" rel="noopener">Abrir Libro Permanente</a><a href="${esc(d.urlInscripciones)}" target="_blank" rel="noopener">Ver inscripciones</a><button type="button" class="link" id="adm-salir">Salir</button></div></div>
+      <div class="adm-tabs">${tabs.map(([k, t]) => `<button type="button" data-t="${k}" class="${A.tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
+      <div id="adm-tab"></div><p class="adm-msg" id="adm-msg">${esc(msg || "")}</p>
+      <div class="adm-actions"><button type="button" class="btn btn-red" id="adm-guardar">Guardar cambios</button></div>`;
+    $$(".adm-tabs button").forEach(b => b.addEventListener("click", () => { A.tab = b.dataset.t; admPanel(); }));
+    $("#adm-salir").addEventListener("click", () => { A.token = ""; admLogin(); });
+    $("#adm-guardar").addEventListener("click", admGuardar);
+    $("#adm-guardar").hidden = A.tab === "ciclos";
+    ({ horarios: admHorarios, costos: admCostos, general: admGeneral, ciclos: admCiclos })[A.tab]();
+  }
+  function admHorarios() {
+    const filas = A.datos.horarios.slice(1).filter(r => r.some(x => String(x).trim()));
+    const opt = (lista, v) => lista.map(x => `<option${x === v ? " selected" : ""}>${esc(x)}</option>`).join("");
+    const fila = r => {
+      const nivel = NIVELES.find(n => n === r[0]) || r[0] || "Pulpitos", dia = r[1] || "Sábados", hora = r[2] || "1:00 p. m.";
+      const insc = (A.datos.conteo || {})[clave(nivel, dia + " " + hora)] || 0;
+      return `<tr><td><select data-c="0">${opt(NIVELES, nivel)}</select></td><td><select data-c="1">${opt(DIAS, dia)}</select></td>
+        <td><input data-c="2" value="${esc(hora)}" placeholder="1:00 p. m."></td><td><input data-c="3" value="${esc(r[3] || "")}" placeholder="${esc(abrevJS(nivel, dia, hora))}" size="6"></td>
+        <td><input data-c="4" type="number" min="0" value="${esc(r[4] || "")}" style="width:70px"></td><td class="c"><input data-c="5" type="checkbox"${/^no/i.test(r[5] || "") ? "" : " checked"}></td>
+        <td class="c">${insc}</td><td><button type="button" class="link quita">Quitar</button></td></tr>`;
+    };
+    $("#adm-tab").innerHTML = `<p class="hint">Hora con el formato <b>1:00 p. m.</b> La abreviación se calcula sola si la dejas vacía. Cupo 0 = sin límite. Desmarca "Activo" para ocultar un horario sin borrarlo.</p>
+      <div class="adm-scroll"><table class="adm-t"><thead><tr><th>Nivel</th><th>Día</th><th>Hora</th><th>Sigla</th><th>Cupo</th><th>Activo</th><th>Inscritos</th><th></th></tr></thead>
+      <tbody>${filas.map(fila).join("")}</tbody></table></div><button type="button" class="btn btn-ghost btn-sm" id="adm-add">+ Agregar horario</button>`;
+    const tb = $("#adm-tab tbody");
+    tb.addEventListener("click", e => { if (e.target.classList.contains("quita")) e.target.closest("tr").remove(); });
+    tb.addEventListener("input", e => { const tr = e.target.closest("tr"); const g = c => tr.querySelector(`[data-c="${c}"]`).value; tr.querySelector('[data-c="3"]').placeholder = abrevJS(g(0), g(1), g(2)); });
+    $("#adm-add").addEventListener("click", () => { tb.insertAdjacentHTML("beforeend", fila(["Pulpitos", "Sábados", "1:00 p. m.", "", 8, "Sí"])); });
+  }
+  function admCostos() {
+    const filas = A.datos.costos.slice(1).filter(r => r.some(x => String(x).trim()));
+    const fila = r => `<tr><td><input data-c="0" value="${esc(r[0] || "")}" list="adm-programas"></td><td><input data-c="1" type="number" min="0" value="${esc(String(r[1] || "").replace(/[^\d]/g, ""))}"></td>
+      <td><input data-c="2" type="number" min="0" value="${esc(String(r[2] || "").replace(/[^\d]/g, ""))}"></td><td><input data-c="3" value="${esc(r[3] || "")}"></td><td><button type="button" class="link quita">Quitar</button></td></tr>`;
+    $("#adm-tab").innerHTML = `<p class="hint">"General" aplica a todos los niveles. Agrega una fila con el nombre de un nivel (por ejemplo Hidroaeróbicos) para darle un costo distinto. Valores sin puntos ni $.</p>
+      <datalist id="adm-programas"><option>General</option>${NIVELES.map(n => `<option>${n}</option>`).join("")}</datalist>
+      <div class="adm-scroll"><table class="adm-t"><thead><tr><th>Programa</th><th>Inscripción</th><th>Valor del nivel</th><th>Nota</th><th></th></tr></thead><tbody>${filas.map(fila).join("")}</tbody></table></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="adm-add">+ Agregar costo</button>`;
+    const tb = $("#adm-tab tbody");
+    tb.addEventListener("click", e => { if (e.target.classList.contains("quita")) e.target.closest("tr").remove(); });
+    $("#adm-add").addEventListener("click", () => tb.insertAdjacentHTML("beforeend", fila(["", 0, 0, ""])));
+  }
+  function admGeneral() {
+    const filas = A.datos.general.slice(1).filter(r => String(r[0]).trim());
+    $("#adm-tab").innerHTML = `<p class="hint">Para el QR puedes pegar el link de una imagen de Google Drive (compartida como "Cualquier persona con el enlace").</p>
+      <div class="adm-gen">${filas.map(r => {
+        const k = String(r[0]), n = k.toLowerCase(), v = r[1] == null ? "" : String(r[1]);
+        const campo = /implementos/.test(n) ? `<textarea data-v rows="5">${esc(v)}</textarea>`
+          : /pedir documento/.test(n) ? `<select data-v><option${/^s/i.test(v) ? " selected" : ""}>Sí</option><option${/^n/i.test(v) ? " selected" : ""}>No</option></select>`
+          : `<input data-v value="${esc(v)}">`;
+        return `<label class="field" data-k="${esc(k)}"><span>${esc(k)}</span>${campo}</label>`;
+      }).join("")}</div>`;
+  }
+  function siguienteCiclo(lista) {
+    const ult = [...lista].reverse().find(c => /^(\d{4})-(\d+)$/.test(c.ciclo));
+    if (!ult) return new Date().getFullYear() + "-1";
+    const [, y, n] = ult.ciclo.match(/^(\d{4})-(\d+)$/);
+    return `${y}-${Number(n) + 1}`;
+  }
+  function admCiclos() {
+    const lista = A.datos.ciclos || [];
+    $("#adm-tab").innerHTML = `<p class="hint">Las inscripciones de la página llegan al ciclo <b>activo</b>. Esta lista es la misma de la pestaña ${esc(C.sedes[A.sede].nombre.replace("Sede ", ""))} de CONFIGURACIÓN APP.</p>
+      <div class="adm-scroll"><table class="adm-t"><thead><tr><th>Ciclo</th><th>Libro</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${[...lista].reverse().map(c => `<tr><td><b>${esc(c.ciclo || "—")}</b></td><td><a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir libro</a></td>
+        <td>${c.activo ? '<span class="cupo" style="background:#1fa855">Activo</span>' : '<span class="hint">Inactivo</span>'}</td>
+        <td>${c.activo ? "" : `<button type="button" class="btn btn-ghost btn-sm activar" data-id="${esc(c.id)}" data-n="${esc(c.ciclo)}">Activar</button>`}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="adm-nuevo"><h3>Crear un ciclo nuevo</h3>
+        <p class="hint">Se crea un libro nuevo en la misma carpeta y con los mismos editores del ciclo activo, con su pestaña Inscripciones y los horarios copiados del ciclo activo, y se agrega a CONFIGURACIÓN APP.</p>
+        <div class="adm-nuevo-row"><label class="field"><span>Nombre del ciclo</span><input id="adm-ciclo" value="${esc(siguienteCiclo(lista))}"></label>
+        <label class="check"><input type="checkbox" id="adm-activar"><span>Activarlo ahora (las inscripciones empezarán a llegar a este libro)</span></label>
+        <button type="button" class="btn btn-red" id="adm-crear">Crear ciclo</button></div></div>`;
+    $$("#adm-tab .activar").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm(`¿Activar el ciclo ${b.dataset.n}? Desde ahora las inscripciones llegarán a ese libro.`)) return;
+      b.disabled = true; b.textContent = "Activando…";
+      try { A.datos = await admPost({ accion: "ciclo", op: "activar", token: A.token, id: b.dataset.id }); admPanel(`✓ Ciclo ${b.dataset.n} activo.`); await cargarConfig(A.sede); }
+      catch (e) { if (A.token) { $("#adm-msg").textContent = e.message; b.disabled = false; b.textContent = "Activar"; } }
+    }));
+    $("#adm-crear").addEventListener("click", async () => {
+      const nombre = $("#adm-ciclo").value.trim(), activar = $("#adm-activar").checked, b = $("#adm-crear");
+      if (!nombre) { $("#adm-msg").textContent = "Escribe el nombre del ciclo."; return; }
+      if (!confirm(`¿Crear el ciclo ${nombre}${activar ? " y activarlo" : ""}?`)) return;
+      b.disabled = true; b.textContent = "Creando… (puede tardar unos segundos)";
+      try { A.datos = await admPost({ accion: "ciclo", op: "crear", token: A.token, nombre, activar }); admPanel(`✓ Ciclo ${nombre} creado${activar ? " y activo" : ""}. Revisa sus horarios en la pestaña "Horarios y cupos".`); await cargarConfig(A.sede); }
+      catch (e) { if (A.token) { $("#adm-msg").textContent = e.message; b.disabled = false; b.textContent = "Crear ciclo"; } }
+    });
+  }
+  async function admGuardar() {
+    const b = $("#adm-guardar"), msgEl = $("#adm-msg");
+    let filas;
+    if (A.tab === "general") filas = $$("#adm-tab [data-k]").map(l => [l.dataset.k, l.querySelector("[data-v]").value]);
+    else filas = $$("#adm-tab tbody tr").map(tr => $$("[data-c]", tr).map(el => el.type === "checkbox" ? (el.checked ? "Sí" : "No") : el.value.trim()));
+    if (A.tab === "horarios") {
+      const malas = filas.filter(f => !f[2] || !/\d/.test(f[2]));
+      if (malas.length) { msgEl.textContent = "Revisa la hora de todos los horarios (ej.: 1:00 p. m.)."; return; }
+      filas = filas.map(f => [f[0], f[1], f[2], f[3], Number(f[4] || 0), f[5]]);
+    }
+    if (!filas.length) { msgEl.textContent = "No hay filas para guardar."; return; }
+    b.disabled = true; b.textContent = "Guardando…";
+    try {
+      A.datos = await admPost({ accion: "guardar", token: A.token, seccion: A.tab, filas });
+      admPanel("✓ Cambios guardados. La página ya muestra la información nueva.");
+      await cargarConfig(A.sede);
+    } catch (e) { if (A.token) { msgEl.textContent = "No se pudo guardar: " + e.message; b.disabled = false; b.textContent = "Guardar cambios"; } }
+  }
+  $("#admin-open").addEventListener("click", () => { adm.hidden = false; document.body.style.overflow = "hidden"; if (A.token) admPanel(); else admLogin(); });
+  const cerrarAdm = () => { adm.hidden = true; document.body.style.overflow = ""; };
+  $("#admin-close").addEventListener("click", cerrarAdm);
+  adm.addEventListener("click", e => { if (e.target === adm) cerrarAdm(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !adm.hidden) cerrarAdm(); });
+
+  /* =================== arranque =================== */
+  sedeKeys.forEach(k => { try { const c = JSON.parse(localStorage.getItem(LS + k) || "null"); if (c) { CFG[k] = c; conteos[k] = c.conteo || {}; } } catch (e) {} });
+  renderSedes(); renderCostos(); renderTraer();
   loadDraft(); fillPago(); go(0, false);
+  sedeKeys.forEach(cargarConfig);
 })();

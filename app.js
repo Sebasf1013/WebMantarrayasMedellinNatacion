@@ -24,7 +24,7 @@
   /* =================== configuración desde el Libro Permanente =================== */
   function aplicarConfig(k, cfg) {
     CFG[k] = cfg; conteos[k] = cfg.conteo || {};
-    renderSedes(); renderCostos(); renderTraer();
+    renderSedes(); renderCostos(); renderTraer(); renderEspera();
     if (typeof cards === "function" && sedeKey() === k) { cards().forEach(fillNivel); fillPago(); }
   }
   async function cargarConfig(k) {
@@ -57,13 +57,14 @@
 
   function renderSedes() {
     const abiertos = new Set($$("#sedes-list details[open]").map(d => d.dataset.k));
+    const conHorarios = new Set($$("#sedes-list .sede-horarios:not([hidden])").map(d => d.dataset.k));
     $("#sedes-list").innerHTML = sedeKeys.map(k => {
       const s = C.sedes[k], cfg = CFG[k], avisar = avisarDe(k);
       let lista;
       if (!cfg) lista = urlDe(k) ? `<p class="hint">Cargando horarios…</p>` : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios de esta sede.</p>`;
       else {
         const niv = nivelesSede(k);
-        lista = niv.length ? `<p class="hint">Toca un nivel para ver sus horarios.</p><div class="levels">${niv.map(n => {
+        lista = niv.length ? `<p class="hint">Toca un nivel para ver sus días y horas.</p><div class="levels">${niv.map(n => {
           const hs = horariosDe(k, n), id = k + "|" + n;
           const items = hs.map(x => {
             const r = restantes(k, n, x.horario);
@@ -73,12 +74,123 @@
           return `<details class="lvl" data-k="${esc(id)}"${abiertos.has(id) ? " open" : ""}><summary><span>${esc(n)}</span><small>${hs.length} horario${hs.length > 1 ? "s" : ""}</small></summary><ul>${items}</ul></details>`;
         }).join("")}</div>` : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios de esta sede.</p>`;
       }
+      const fechas = cfg && cfg.calendario && cfg.calendario.some(c => c.fechas.length), fotos = cfg && cfg.fotos && cfg.fotos.length;
+      const abierto = conHorarios.has(k);
       return `<article class="sede"><div class="sede-head"><h3>${esc(s.nombre)}</h3><p>${esc(s.lugar)} · ${esc(s.ciudad)}</p></div>
-        <div class="sede-body">${lista}<div class="sede-btns">
+        <div class="sede-body"><div class="sede-ver">
+          <button type="button" class="btn btn-blue btn-sm ver-horarios" data-k="${k}" aria-expanded="${abierto}">🕒 ${abierto ? "Ocultar horarios" : "Ver horarios"}</button>
+          ${fechas ? `<button type="button" class="btn btn-ghost btn-sm ver-fechas" data-k="${k}">📅 Ver fechas</button>` : ""}
+          ${fotos ? `<button type="button" class="btn btn-ghost btn-sm ver-fotos" data-k="${k}">📷 Ver fotos</button>` : ""}
+          <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">📍 Ver en el mapa</a></div>
+        <div class="sede-horarios" data-k="${k}"${abierto ? "" : " hidden"}>${lista}</div><div class="sede-btns">
           <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(s.whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${s.nombre}.`)}">WhatsApp ${esc(s.whatsappTexto)}</a>
-          <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">Ver en el mapa</a></div></div></article>`;
+</div></div></article>`;
     }).join("");
   }
+
+  /* =================== calendario de fechas de clase =================== */
+  const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+  const iso = (y, m, d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const DSEM = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"], DSEM1 = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"], ORDEN_SEM = [1, 2, 3, 4, 5, 6, 0];
+  // "8 sábados · 8 domingos": cada día de la semana es un grupo distinto, por eso no se suman
+  function resumenDias(fechas) {
+    const n = {}; fechas.forEach(f => { const [y, m, d] = f.split("-").map(Number); const w = new Date(y, m - 1, d).getDay(); n[w] = (n[w] || 0) + 1; });
+    return ORDEN_SEM.filter(w => n[w]).map(w => `${n[w]} ${n[w] === 1 ? DSEM1[w] : DSEM[w]}`).join(" · ");
+  }
+  const fechaCorta = f => { const [y, m, d] = f.split("-").map(Number); return `${d} ${MESES[m - 1].slice(0, 3).toLowerCase()}`; };
+  // ciclos: [{ciclo, color, fechas:[aaaa-mm-dd]}] · opts.click(fecha) para el panel
+  function calHTML(ciclos, year, opts = {}) {
+    const mapa = {}; ciclos.forEach((c, i) => c.fechas.forEach(f => { mapa[f] = i; }));
+    const hoy = new Date(), hoyIso = iso(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    return `<div class="cal-year">${MESES.map((mes, m) => {
+      const ini = (new Date(year, m, 1).getDay() + 6) % 7, dias = new Date(year, m + 1, 0).getDate();
+      let celdas = Array.from({ length: ini }, () => `<span></span>`).join("");
+      for (let d = 1; d <= dias; d++) {
+        const f = iso(year, m, d), i = mapa[f], c = i != null ? ciclos[i] : null;
+        celdas += `<span class="cal-d${c ? " on" : ""}${f === hoyIso ? " hoy" : ""}${opts.click ? " clic" : ""}" data-f="${f}"${c ? ` style="background:${esc(c.color)}" title="${esc(c.ciclo)}"` : ""}>${d}</span>`;
+      }
+      return `<div class="cal-m"><b>${mes}</b><div class="cal-g"><i>L</i><i>M</i><i>X</i><i>J</i><i>V</i><i>S</i><i>D</i>${celdas}</div></div>`;
+    }).join("")}</div>`;
+  }
+  const leyendaHTML = ciclos => `<div class="cal-ley">${ciclos.filter(c => c.fechas.length).map(c =>
+    `<span><i style="background:${esc(c.color)}"></i><b>${esc(c.ciclo)}</b> ${resumenDias(c.fechas)} · ${fechaCorta(c.fechas[0])} a ${fechaCorta(c.fechas[c.fechas.length - 1])}${c.nota ? " · " + esc(c.nota) : ""}</span>`).join("")}</div>`;
+  function anioInicial(ciclos) {
+    const hoy = new Date(), hoyIso = iso(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    const todas = ciclos.flatMap(c => c.fechas).sort(), prox = todas.find(f => f >= hoyIso) || todas[todas.length - 1];
+    return prox ? Number(prox.slice(0, 4)) : hoy.getFullYear() + (hoy.getMonth() >= 10 ? 1 : 0);   // sin fechas: en nov/dic ya se planea el año siguiente
+  }
+  function abrirFechas(k) {
+    const ciclos = (CFG[k] && CFG[k].calendario || []).filter(c => c.fechas.length); if (!ciclos.length) return;
+    let y = anioInicial(ciclos);
+    const anios = [...new Set(ciclos.flatMap(c => c.fechas.map(f => Number(f.slice(0, 4)))))].sort();
+    const pinta = () => {
+      $("#cal-title").textContent = "Fechas de clase · " + C.sedes[k].nombre;
+      $("#cal-body").innerHTML = `<div class="cal-nav"><button type="button" class="btn btn-ghost btn-sm" data-y="-1"${y <= anios[0] ? " disabled" : ""}>‹ ${y - 1}</button><b>${y}</b><button type="button" class="btn btn-ghost btn-sm" data-y="1"${y >= anios[anios.length - 1] ? " disabled" : ""}>${y + 1} ›</button></div>`
+        + leyendaHTML(ciclos.filter(c => c.fechas.some(f => f.startsWith(String(y))))) + calHTML(ciclos, y);
+      $$("#cal-body .cal-nav button").forEach(b => b.addEventListener("click", () => { y += Number(b.dataset.y); pinta(); }));
+    };
+    pinta(); $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
+  }
+  $("#sedes-list").addEventListener("click", e => {
+    const b = e.target.closest(".ver-fechas, .ver-fotos, .ver-horarios"); if (!b) return;
+    if (b.classList.contains("ver-fechas")) abrirFechas(b.dataset.k);
+    else if (b.classList.contains("ver-fotos")) abrirFotos(b.dataset.k);
+    else {
+      const box = b.closest(".sede").querySelector(".sede-horarios"), abrir = box.hidden;
+      box.hidden = !abrir; b.textContent = "🕒 " + (abrir ? "Ocultar horarios" : "Ver horarios"); b.setAttribute("aria-expanded", abrir);
+    }
+  });
+  // Fotos: imágenes al azar de la carpeta de Drive de la sede
+  const fotoUrl = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+  function abrirFotos(k) {
+    const ids = (CFG[k] && CFG[k].fotos) || []; if (!ids.length) return;
+    const pinta = () => {
+      const sel = ids.slice().sort(() => Math.random() - .5).slice(0, 9);
+      $("#cal-title").textContent = "Fotos · " + C.sedes[k].nombre;
+      $("#cal-body").innerHTML = `<div class="fotos-grid">${sel.map(id => `<button type="button" class="foto" data-id="${esc(id)}"><img loading="lazy" src="${fotoUrl(id, 600)}" alt="Foto de la ${esc(C.sedes[k].nombre)}" onerror="this.closest('.foto').remove()"></button>`).join("")}</div>
+        <div class="fotos-big" hidden><img alt=""><button type="button" class="btn btn-ghost btn-sm fotos-volver">‹ Volver a las fotos</button></div>
+        <div class="fotos-acc">${ids.length > 9 ? `<button type="button" class="btn btn-ghost btn-sm fotos-otras">🔀 Ver otras fotos</button>` : ""}${C.instagram ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(C.instagram)}">Más en Instagram</a>` : ""}</div>`;
+      const big = $("#cal-body .fotos-big");
+      $$("#cal-body .foto").forEach(f => f.addEventListener("click", () => { big.querySelector("img").src = fotoUrl(f.dataset.id, 1600); big.hidden = false; $("#cal-body .fotos-grid").hidden = true; }));
+      big.querySelector(".fotos-volver").addEventListener("click", () => { big.hidden = true; $("#cal-body .fotos-grid").hidden = false; });
+      const o = $("#cal-body .fotos-otras"); if (o) o.addEventListener("click", pinta);
+    };
+    pinta(); $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
+  }
+  const cerrarCal = () => { $("#cal-modal").hidden = true; document.body.style.overflow = ""; };
+  $("#cal-close").addEventListener("click", cerrarCal);
+  $("#cal-modal").addEventListener("click", e => { if (e.target.id === "cal-modal") cerrarCal(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#cal-modal").hidden) cerrarCal(); });
+
+  /* =================== lista de espera =================== */
+  function renderEspera() {
+    const ks = sedeKeys.filter(k => CFG[k] && CFG[k].espera && urlDe(k)), sec = $("#lista-espera");
+    sec.hidden = !ks.length; if (!ks.length) return;
+    const box = $("#espera-sedes"), prev = box.querySelector("input:checked")?.value;
+    box.innerHTML = ks.map(k => `<label class="choice"><input type="radio" name="esede" value="${k}" required${prev === k || ks.length === 1 ? " checked" : ""}><span>${esc(C.sedes[k].nombre)}<small>${esc(C.sedes[k].ciudad)}</small></span></label>`).join("");
+  }
+  $("#espera-form").addEventListener("input", e => { e.target.classList.remove("invalid"); $("#espera-error").textContent = ""; });
+  $("#espera-form").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const f = ev.target, err = $("#espera-error"), ok = $("#espera-ok"), b = f.querySelector('button[type="submit"]');
+    err.textContent = ""; ok.hidden = true; $$(".invalid", f).forEach(x => x.classList.remove("invalid"));
+    const k = f.querySelector('input[name="esede"]:checked')?.value, cero = f.querySelector('input[name="cero"]:checked')?.value;
+    const tel = f.whatsapp.value.replace(/\D/g, ""), edad = Number(f.edad.value);
+    let msg = "";
+    ["nombre", "acudiente"].forEach(n => { if (!f[n].value.trim()) { f[n].classList.add("invalid"); msg = msg || "Completa los campos marcados con *."; } });
+    if (!(edad >= 1 && edad <= 100)) { f.edad.classList.add("invalid"); msg = msg || "Escribe la edad del alumno."; }
+    if (tel.length < 10) { f.whatsapp.classList.add("invalid"); msg = msg || "El WhatsApp debe tener al menos 10 dígitos."; }
+    if (!k || !cero) msg = msg || "Elige la sede y responde si inicia de cero.";
+    if (msg) { err.textContent = msg; return; }
+    b.disabled = true; b.textContent = "Enviando…";
+    try {
+      const j = await (await fetch(urlDe(k), { method: "POST", body: JSON.stringify({ accion: "espera", sedeNombre: C.sedes[k].nombre, nombre: f.nombre.value.trim(), edad, cero, acudiente: f.acudiente.value.trim(), whatsapp: tel, web: f.web.value }) })).json();
+      if (!j.ok) throw new Error(j.error);
+      ok.textContent = `✓ ${f.nombre.value.trim()} quedó en la lista de espera de la ${C.sedes[k].nombre}. Te escribiremos por WhatsApp cuando haya un cupo.`; ok.hidden = false;
+      ["nombre", "edad", "acudiente", "whatsapp"].forEach(n => f[n].value = ""); f.querySelectorAll('input[name="cero"]').forEach(r => r.checked = false);
+    } catch (e) { err.textContent = "No se pudo enviar: " + (e.message || "revisa tu conexión") + ". También puedes escribirnos por WhatsApp."; }
+    finally { b.disabled = false; b.textContent = "Anotarme en la lista de espera"; }
+  });
 
   function renderCostos() {
     $("#costos-list").innerHTML = sedeKeys.map(k => {
@@ -123,7 +235,7 @@
   $$(".nav a, .nav button").forEach(a => a.addEventListener("click", () => nav.classList.remove("open")));
 
   /* =================== formulario =================== */
-  const STEPS = [["Contacto", "Sede y acudiente"], ["Alumnos", "Quiénes se inscriben"], ["Pago", "Comprobante"], ["Términos", "Autorizaciones"], ["Resumen", "Revisar y enviar"]];
+  const STEPS = [["Alumnos", "Sede y quiénes se inscriben"], ["Acudiente", "Quién inscribe"], ["Pago", "Comprobante"], ["Términos", "Autorizaciones"], ["Resumen", "Revisar y enviar"]];
   const MAX_ALUMNOS = 6;
   const DRAFT = "mantarrayas_borrador_v5";
   const form = $("#form"), sets = $$("fieldset", form), box = $("#alumnos");
@@ -153,8 +265,8 @@
       </div>
       <div class="verif" hidden>
         <p class="verif-txt">Como ya estuvo en el club, buscamos el nivel que le corresponde según su última evaluación.</p>
-        <div class="verif-btns"><button type="button" class="btn btn-blue btn-sm buscar" data-modo="documento">Buscar su nivel</button>
-        <button type="button" class="btn btn-ghost btn-sm buscar por-nombre" data-modo="nombre" hidden>Buscar por nombre y apellidos</button></div>
+        <div class="verif-btns"><button type="button" class="btn btn-blue btn-sm buscar" data-modo="documento">Buscar su nivel</button></div>
+        <div class="field verif-tel" hidden><label>WhatsApp del acudiente con el que se inscribió antes</label><input name="${n("telver")}" type="tel" inputmode="numeric" placeholder="300 000 0000"><small class="hint">Algunos registros antiguos no tienen fecha de nacimiento: en ese caso verificamos con este número.</small></div>
         <p class="verif-res" role="status"></p>
       </div>
       <div class="grid2">
@@ -175,7 +287,7 @@
       <p class="note-ok docs-nota" hidden></p>
     </article>`;
   }
-  const EPS_LISTA = ["Sura", "Savia Salud", "Salud Total", "Nueva EPS", "Coosalud", "Sanitas", "Policía Nacional", "Sisbén"];
+  const EPS_LISTA = ["Sura", "Savia Salud", "Salud Total", "Nueva EPS", "Coosalud", "Sanitas", "Policía Nacional", "Sanidad Militar", "Magisterio (Fomag)", "Sisbén (sin EPS)"];
   function cards() { return $$(".alumno", box); }
   const fieldOf = (card, f) => card.querySelector(`[name="a${card.dataset.id}_${f}"]`);
   function valOf(card, f) {
@@ -205,7 +317,7 @@
   /* qué niveles puede tomar este alumno */
   function permitidos(card) {
     const k = sedeKey(), tipo = valOf(card, "tipo"), e = edadDe(valOf(card, "nacimiento"));
-    if (!k) return { lista: [], ph: "Primero elige la sede (paso 1)" };
+    if (!k) return { lista: [], ph: "Primero elige la sede (arriba)" };
     if (!CFG[k]) return { lista: [], ph: urlDe(k) ? "Cargando horarios…" : "Sin horarios en línea" };
     if (!tipo) return { lista: [], ph: "Primero responde si es la primera vez" };
     let ok;
@@ -243,7 +355,7 @@
     }).join("");
     const libres = hs.filter(h => restantes(k, nivel, h, card) > 0);
     if (libres.includes(prev)) sel.value = prev; else if (libres.length === 1 && hs.length === 1) sel.value = hs[0];
-    if (!libres.length) { msg.textContent = "Todos los horarios de este nivel están llenos. Escríbenos por WhatsApp para la lista de espera."; msg.classList.add("alerta"); }
+    if (!libres.length) { msg.innerHTML = CFG[k] && CFG[k].espera ? `Todos los horarios de este nivel están llenos. <a href="#lista-espera">Anótate en la lista de espera</a>.` : "Todos los horarios de este nivel están llenos. Escríbenos por WhatsApp para la lista de espera."; msg.classList.add("alerta"); }
     else if (sel.value) { const r = restantes(k, nivel, sel.value, card); if (r <= avisar) { msg.textContent = r === 1 ? "¡Queda 1 cupo en este horario!" : `¡Quedan ${r} cupos en este horario!`; msg.classList.add("alerta"); } }
   }
   const refreshHorarios = excepto => cards().forEach(c => { if (c !== excepto) fillHorario(c); });
@@ -294,33 +406,44 @@
     if (!card.dataset.ver) return;
     ["ver", "niveles", "tieneDoc", "epsVigente"].forEach(x => delete card.dataset[x]);
     const res = card.querySelector(".verif-res"); res.textContent = ""; res.className = "verif-res";
-    card.querySelector(".por-nombre").hidden = true;
     fillNivel(card);
   }
 
-  async function buscarNivel(card, modo) {
-    const res = card.querySelector(".verif-res"), btnNombre = card.querySelector(".por-nombre"), url = urlDe(sedeKey());
-    const doc = valOf(card, "documento"), nac = valOf(card, "nacimiento"), tel = form.whatsapp.value.replace(/\D/g, "");
+  // Búsqueda de un alumno antiguo: 1) documento · 2) si no aparece, pide revisarlo · 3) si sigue sin aparecer,
+  // busca por nombre y apellidos y luego por fecha de nacimiento · 4) si no lo encuentra, ofrece inscribirlo como nuevo.
+  async function buscarNivel(card) {
+    const res = card.querySelector(".verif-res"), url = urlDe(sedeKey()), k = sedeKey();
+    const doc = valOf(card, "documento"), nac = valOf(card, "nacimiento"), tel = (valOf(card, "telver") || form.whatsapp.value).replace(/\D/g, "");
     res.className = "verif-res";
     const mal = t => { res.textContent = t; res.classList.add("mal"); };
     if (!nac) return mal("Escribe primero la fecha de nacimiento del alumno.");
-    if (modo === "documento" && !doc) return mal("Escribe primero el número de documento.");
-    if (modo === "nombre" && (!valOf(card, "nombres") || !valOf(card, "apellidos"))) return mal("Escribe nombres y apellidos tal como se inscribió antes.");
+    if (!doc) return mal("Escribe primero el número de documento.");
+    const q = async modo => {
+      const p = new URLSearchParams({ accion: "buscar", modo, documento: doc, nacimiento: nac, whatsapp: tel, nombres: valOf(card, "nombres"), apellidos: valOf(card, "apellidos") });
+      const j = await (await fetch(`${url}?${p}`)).json(); if (!j.ok) throw new Error(j.error); return j;
+    };
     res.textContent = "Buscando…";
-    const q = new URLSearchParams({ accion: "buscar", modo, documento: doc, nacimiento: nac, whatsapp: tel, nombres: valOf(card, "nombres"), apellidos: valOf(card, "apellidos") });
     try {
-      const j = await (await fetch(`${url}?${q}`)).json();
-      if (!j.ok) throw new Error(j.error);
+      let j = await q("documento");
       if (!j.encontrado) {
-        if (modo === "documento") { mal("No encontramos ese número de documento. Revísalo, o búscalo por nombre y apellidos."); btnNombre.hidden = false; }
-        else mal("Tampoco lo encontramos por nombre. Revisa los datos, inscríbelo como nuevo o escríbenos por WhatsApp.");
-        return;
+        const n = Number(card.dataset.intentos || 0) + 1; card.dataset.intentos = n;
+        if (n === 1) return mal("No encontramos ese número de documento. Revisa que esté bien escrito, corrígelo si hace falta y toca «Buscar su nivel» otra vez.");
+        if (!valOf(card, "nombres") || !valOf(card, "apellidos")) return mal("Tampoco aparece con ese número. Escribe arriba sus nombres y apellidos (como se inscribió antes) y toca «Buscar su nivel» otra vez: lo buscaremos por nombre y por fecha de nacimiento.");
+        res.textContent = "No aparece con ese documento. Buscando por nombre y apellidos…";
+        j = await q("nombre");
+        if (!j.encontrado) { res.textContent = "Buscando por fecha de nacimiento…"; j = await q("nacimiento"); }
+        if (!j.encontrado) {
+          res.classList.add("mal");
+          res.innerHTML = `No encontramos registros anteriores de este alumno. Si es la primera vez que entrena con nosotros, márcalo como nuevo; si ya estuvo, escríbenos y te ayudamos.
+            <span class="verif-acciones"><button type="button" class="btn btn-ghost btn-sm marcar-nuevo">Es nuevo en el club</button>
+            <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, `Hola, vengo de la página web. Estoy inscribiendo a ${valOf(card, "nombres")} ${valOf(card, "apellidos")} (documento ${doc}) en la ${C.sedes[k].nombre}, ya estuvo en el club pero no aparece su registro.`)}">Escribir por WhatsApp</a></span>`;
+          return;
+        }
       }
-      if (!j.verificado) return mal("Encontramos el registro, pero la fecha de nacimiento (o el WhatsApp del acudiente) no coincide con la que tenemos. Revísala o escríbenos por WhatsApp.");
+      if (!j.verificado) { card.querySelector(".verif-tel").hidden = false; return mal("Encontramos el registro, pero la fecha de nacimiento no coincide con la que tenemos. Revísala, o escribe abajo el WhatsApp del acudiente con el que se inscribió antes y busca de nuevo."); }
       Object.assign(card.dataset, { ver: "ok", niveles: JSON.stringify(j.niveles), tieneDoc: j.tieneDoc ? "1" : "0", epsVigente: j.epsVigente ? "1" : "0" });
       res.classList.add("bien");
       res.textContent = j.niveles.length === 1 ? `✓ Nivel que le corresponde: ${j.niveles[0]}.` : `✓ Aún no tenemos registrada su evaluación final. Puede seguir en ${j.niveles[0]}, o pasar a ${j.niveles[1]} si el profesor le dijo que pasaba al siguiente nivel.`;
-      btnNombre.hidden = true;
       fillNivel(card);
       if (fieldOf(card, "nivel").disabled) { res.textContent += " Ese nivel no tiene horarios abiertos en esta sede; escríbenos por WhatsApp."; res.className = "verif-res mal"; }
     } catch (e) { console.error(e); mal("No pudimos consultar en este momento. Intenta de nuevo o escríbenos por WhatsApp."); }
@@ -353,7 +476,11 @@
   box.addEventListener("change", e => {
     const card = e.target.closest(".alumno"); if (!card) return;
     const name = e.target.name || "";
-    if (name.endsWith("_tipo")) { resetVerif(card); toggleTipo(card); }
+    if (name.endsWith("_tipo")) {
+      resetVerif(card); toggleTipo(card);
+      const fu = form.elements.fuente, alguno = cards().some(esAntiguo);
+      if (alguno && !fu.value) fu.value = "Ya estaba en el club"; else if (!alguno && fu.value === "Ya estaba en el club") fu.value = "";
+    }
     if (e.target.dataset.otro) { const t = fieldOf(card, name.replace(/^a\d+_/, "") + "_otro"); if (t) { t.hidden = e.target.value !== "Otro"; if (!t.hidden) t.focus(); } }
     if (name.endsWith("_nacimiento")) { const ed = edadDe(e.target.value); card.querySelector(".edad").textContent = ed != null && ed >= 0 ? ed + " años" : ""; fillNivel(card); }
     if (name.endsWith("_nivel") || name.endsWith("_horario")) { fillHorario(card); refreshHorarios(card); fillPago(); }
@@ -364,7 +491,11 @@
   });
   box.addEventListener("click", e => {
     const card = e.target.closest(".alumno"); if (!card) return;
-    if (e.target.classList.contains("buscar")) { buscarNivel(card, e.target.dataset.modo); return; }
+    if (e.target.classList.contains("buscar")) { buscarNivel(card); return; }
+    if (e.target.classList.contains("marcar-nuevo")) {
+      const r = card.querySelector(`input[name="a${card.dataset.id}_tipo"][value="nuevo"]`); r.checked = true;
+      r.dispatchEvent(new Event("change", { bubbles: true })); return;
+    }
     if (!e.target.classList.contains("quitar")) return;
     $$('input[type="file"]', card).forEach(i => delete files[i.name]);
     card.remove(); renumber(); refreshHorarios(); saveDraft();
@@ -413,13 +544,14 @@
   }
   function go(i, scroll = true) {
     sets.forEach((f, k) => f.hidden = k !== i); cur = i; maxReached = Math.max(maxReached, i);
+    if (i === 1 && !form.whatsapp.value) { const t = cards().map(c => valOf(c, "telver")).find(Boolean); if (t) form.whatsapp.value = t; }
     $("#error").textContent = ""; if (i === 2) fillPago(); if (i === STEPS.length - 1) buildSummary(); renderSteps();
     if (scroll) $("#form").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function validate(i) {
     const fs = sets[i]; let msg = "";
     $$(".invalid", fs).forEach(e => e.classList.remove("invalid"));
-    if (i === 1) {
+    if (i === 0) {
       const sv = cards().findIndex(c => requiereVerificar(c) && c.dataset.ver !== "ok");
       if (sv >= 0) { $("#error").textContent = `Alumno ${sv + 1}: toca "Buscar su nivel" para confirmar el nivel que le corresponde.`; return false; }
     }
@@ -429,8 +561,8 @@
       if (el.type === "file") { if (el.required && !files[el.name]) { el.classList.add("invalid"); msg = msg || "Falta adjuntar un archivo."; } continue; }
       if (!el.checkValidity()) { el.classList.add("invalid"); msg = msg || (el.type === "checkbox" ? "Debes aceptar las casillas obligatorias." : "Revisa los campos marcados en rojo."); }
     }
-    if (i === 0 && !msg && form.whatsapp.value.replace(/\D/g, "").length < 10) { form.whatsapp.classList.add("invalid"); msg = "El WhatsApp debe tener al menos 10 dígitos."; }
-    if (i === 1 && !msg) {
+    if (i === 1 && !msg && form.whatsapp.value.replace(/\D/g, "").length < 10) { form.whatsapp.classList.add("invalid"); msg = "El WhatsApp debe tener al menos 10 dígitos."; }
+    if (i === 0 && !msg) {
       for (const c of cards()) { const e = edadDe(valOf(c, "nacimiento")); if (e == null || e < 2 || e > 100) { fieldOf(c, "nacimiento").classList.add("invalid"); msg = "Revisa la fecha de nacimiento."; break; } }
       const docs = cards().map(c => valOf(c, "documento"));
       if (!msg && new Set(docs).size !== docs.length) msg = "Hay dos alumnos con el mismo número de documento.";
@@ -441,7 +573,7 @@
 
   /* datos */
   const CONTACTO = ["acudiente", "whatsapp", "correo", "barrio", "fuente"];
-  const CAMPOS = ["tipo", "nombres", "apellidos", "tipoDoc", "documento", "nacimiento", "genero", "parentesco", "nivel", "horario", "eps", "salud", "grupo", "comuna"];
+  const CAMPOS = ["tipo", "telver", "nombres", "apellidos", "tipoDoc", "documento", "nacimiento", "genero", "parentesco", "nivel", "horario", "eps", "salud", "grupo", "comuna"];
   const TIPO_TXT = { nuevo: "Nuevo en el club", volvio: "Estuvo en años anteriores", este_anio: "Ya entrenó este año" };
   function contacto() {
     const d = { sede: sedeKey() };
@@ -452,13 +584,14 @@
   const alumnoData = c => Object.fromEntries(CAMPOS.map(f => [f, valOf(c, f)]));
   function buildSummary() {
     const d = contacto(), s = C.sedes[d.sede];
-    let h = `<dl class="summary"><dt>Sede</dt><dd>${esc(s?.nombre)}</dd><dt>Acudiente</dt><dd>${esc(d.acudiente)}</dd><dt>WhatsApp</dt><dd>${esc(d.whatsapp)}</dd>${d.correo ? `<dt>Correo</dt><dd>${esc(d.correo)}</dd>` : ""}<dt>Barrio</dt><dd>${esc(d.barrio)}</dd></dl>`;
+    let h = `<dl class="summary"><dt>Sede</dt><dd>${esc(s?.nombre)}</dd></dl>`;
     h += cards().map((c, i) => {
       const a = alumnoData(c), e = edadDe(a.nacimiento), p = docsPedidos(c);
       const docs = [p.doc ? (files[`a${c.dataset.id}_f_doc`] ? "✓ documento" : "✗ falta documento") : "documento ya registrado",
         p.eps ? (files[`a${c.dataset.id}_f_eps`] ? "✓ certificado EPS" : "✗ falta certificado EPS") : "EPS vigente registrada"].join(" · ");
       return `<div class="sum-alumno"><h4>Alumno ${i + 1}: ${esc(a.nombres)} ${esc(a.apellidos)}</h4><p>${esc(a.tipoDoc)} ${esc(a.documento)} · ${e} años · ${esc(a.genero)} · ${TIPO_TXT[a.tipo] || ""}<br><strong>${esc(a.nivel)}</strong> — ${esc(a.horario)}<br>EPS: ${esc(a.eps)}${a.salud ? " · " + esc(a.salud) : ""}${a.grupo ? "<br>Grupo poblacional: " + esc(a.grupo) : ""}${a.comuna ? " · " + esc(a.comuna) : ""}<br><small class="hint">${docs}</small></p></div>`;
     }).join("");
+    h += `<dl class="summary"><dt>Acudiente</dt><dd>${esc(d.acudiente)}</dd><dt>WhatsApp</dt><dd>${esc(d.whatsapp)}</dd>${d.correo ? `<dt>Correo</dt><dd>${esc(d.correo)}</dd>` : ""}<dt>Barrio</dt><dd>${esc(d.barrio)}</dd></dl>`;
     h += `<p class="sum-total">Comprobante de pago: ${files.f_pago ? "✓ " + esc(files.f_pago.name) : "✗ falta"}</p>`;
     $("#summary").innerHTML = h;
   }
@@ -472,6 +605,15 @@
     CONTACTO.forEach(k => { if (d.c[k]) form.elements[k].value = d.c[k]; });
     (d.a && d.a.length ? d.a : [null]).forEach(a => addAlumno(a));
   }
+  // Acudiente = el mismo alumno (adulto que se inscribe a sí mismo)
+  $("#mismo").addEventListener("change", e => {
+    const c = cards().find(x => (edadDe(valOf(x, "nacimiento")) ?? 0) >= 18) || cards()[0];
+    if (e.target.checked && c) {
+      form.acudiente.value = (valOf(c, "nombres") + " " + valOf(c, "apellidos")).trim();
+      const p = fieldOf(c, "parentesco"); if (p) p.value = "Es el mismo acudiente (adulto)";
+    } else if (!e.target.checked) form.acudiente.value = "";
+    saveDraft();
+  });
   form.addEventListener("input", saveDraft); form.addEventListener("change", saveDraft);
   function reset() { form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set(); addAlumno(); fillPago(); maxReached = 0; }
   $("#clear").addEventListener("click", () => { try { localStorage.removeItem(DRAFT); } catch (e) {} reset(); go(0); });
@@ -497,7 +639,7 @@
         const payload = { ...d, ...a, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), files: archivos };
         if (url) {
           const j = await (await fetch(url, { method: "POST", body: JSON.stringify(payload) })).json();
-          if (j.lleno) { await cargarConfig(k); throw Object.assign(new Error("lleno"), { aviso: `${a.nombres}: el horario ${a.nivel} — ${a.horario} se llenó mientras completabas el formulario. Vuelve al paso 2 y elige otro horario.` }); }
+          if (j.lleno) { await cargarConfig(k); throw Object.assign(new Error("lleno"), { aviso: `${a.nombres}: el horario ${a.nivel} — ${a.horario} se llenó mientras completabas el formulario. Vuelve al paso 1 y elige otro horario.` }); }
           if (!j.ok) throw Object.assign(new Error(j.error), { aviso: j.error });
         } else { await new Promise(r => setTimeout(r, 400)); console.warn("Modo prueba: falta appsScriptUrl en config.js"); }
         enviados.add(a.documento);
@@ -525,13 +667,18 @@
   /* =================== panel de administrador =================== */
   const A = { token: "", sede: "", datos: null, tab: "horarios" };
   const adm = $("#admin"), admBody = $("#admin-body");
-  const DIAS = ["Sábados", "Domingos", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes"];
   function abrevJS(nivel, dia, hora) {
     const base = { "Pulpitos": "Pu", "Pingüinos": "Pi", "Ranas": "Ra", "Tiburones": "Ti", "Hidroaeróbicos": "Hi" }[nivel]
       || ((/^Nivel (\d+)/.exec(nivel) || [])[1] ? "N" + /^Nivel (\d+)/.exec(nivel)[1] : (/^Adultos (\d+)/.exec(nivel) || [])[1] != null ? "A" + /^Adultos (\d+)/.exec(nivel)[1] : String(nivel).slice(0, 2));
     const h = String(hora).match(/\d+/);
-    return base + String(dia || "").normalize("NFD").charAt(0).toUpperCase() + (h ? Number(h[0]) : "");
+    return base + letrasDias(dia) + (h ? Number(h[0]) : "");
   }
+  // Días: se pueden escoger varios (ej. Martes y Jueves). Letras: L M X J V S D
+  const DIAS7 = [["Lunes", "L", "lunes"], ["Martes", "M", "martes"], ["Miércoles", "X", "miercoles"], ["Jueves", "J", "jueves"], ["Viernes", "V", "viernes"], ["Sábados", "S", "sabado"], ["Domingos", "D", "domingo"]];
+  const normTxt = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const diasDe = t => DIAS7.filter(d => normTxt(t).includes(d[2])).map(d => d[0]);
+  const unirDias = ds => ds.length <= 1 ? (ds[0] || "") : ds.slice(0, -1).join(", ") + " y " + ds[ds.length - 1];
+  function letrasDias(dia) { const r = DIAS7.filter(d => normTxt(dia).includes(d[2])).map(d => d[1]).join(""); return r || normTxt(dia).charAt(0).toUpperCase(); }
   async function admPost(body) {
     const j = await (await fetch(urlDe(A.sede), { method: "POST", body: JSON.stringify(body) })).json();
     if (!j.ok) { if (/sesi[oó]n/i.test(j.error || "")) { A.token = ""; admLogin(j.error); } throw new Error(j.error); }
@@ -568,26 +715,26 @@
     });
     $("#adm-login").addEventListener("submit", async ev => {
       ev.preventDefault();
-      const f = ev.target, b = f.querySelector("button"); b.disabled = true; b.textContent = "Entrando…";
+      const f = ev.target, b = f.querySelector('button[type="submit"]'); b.disabled = true; b.textContent = "Entrando…";
       A.sede = f.sede.value;
       try {
         const j = await admPost({ accion: "login", usuario: f.usuario.value, clave: f.clave.value });
         A.token = j.token; A.datos = j; A.usuario = f.usuario.value; admPanel();
-      } catch (e) { f.querySelector(".error").textContent = e.message; b.disabled = false; b.textContent = "Entrar"; }
+      } catch (e) { f.querySelector(".error").textContent = /fetch|network/i.test(e.message) ? "No se pudo conectar con el sistema de la sede (Failed to fetch). Revisa la implementación del Apps Script." : e.message; b.disabled = false; b.textContent = "Entrar"; }
     });
   }
   function admPanel(msg) {
-    const d = A.datos, tabs = [["horarios", "Horarios y cupos"], ["costos", "Costos"], ["general", "Pagos y datos generales"], ["ciclos", "Ciclos"]];
+    const d = A.datos, tabs = [["horarios", "Horarios y cupos"], ["costos", "Costos"], ["general", "Pagos y datos generales"], ["calendario", "Calendario"], ["ciclos", "Ciclos"]];
     admBody.innerHTML = `<div class="adm-head"><div><b>${esc(C.sedes[A.sede].nombre)}</b> · ${esc(A.usuario)} · periodo ${esc(d.periodo)}</div>
       <div class="adm-links"><a href="${esc(d.urlLibro)}" target="_blank" rel="noopener">Abrir Libro Permanente</a><a href="${esc(d.urlInscripciones)}" target="_blank" rel="noopener">Ver inscripciones</a><button type="button" class="link" id="adm-salir">Salir</button></div></div>
       <div class="adm-tabs">${tabs.map(([k, t]) => `<button type="button" data-t="${k}" class="${A.tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
       <div id="adm-tab"></div><p class="adm-msg" id="adm-msg">${esc(msg || "")}</p>
       <div class="adm-actions"><button type="button" class="btn btn-red" id="adm-guardar">Guardar cambios</button></div>`;
-    $$(".adm-tabs button").forEach(b => b.addEventListener("click", () => { A.tab = b.dataset.t; admPanel(); }));
+    $$(".adm-tabs button").forEach(b => b.addEventListener("click", () => { A.tab = b.dataset.t; A.cal = null; admPanel(); }));
     $("#adm-salir").addEventListener("click", () => { A.token = ""; admLogin(); });
     $("#adm-guardar").addEventListener("click", admGuardar);
     $("#adm-guardar").hidden = A.tab === "ciclos";
-    ({ horarios: admHorarios, costos: admCostos, general: admGeneral, ciclos: admCiclos })[A.tab]();
+    ({ horarios: admHorarios, costos: admCostos, general: admGeneral, calendario: admCalendario, ciclos: admCiclos })[A.tab]();
   }
   function admHorarios() {
     const filas = A.datos.horarios.slice(1).filter(r => r.some(x => String(x).trim()));
@@ -595,17 +742,27 @@
     const fila = r => {
       const nivel = NIVELES.find(n => n === r[0]) || r[0] || "Pulpitos", dia = r[1] || "Sábados", hora = r[2] || "1:00 p. m.";
       const insc = (A.datos.conteo || {})[clave(nivel, dia + " " + hora)] || 0;
-      return `<tr><td><select data-c="0">${opt(NIVELES, nivel)}</select></td><td><select data-c="1">${opt(DIAS, dia)}</select></td>
+      const sel = diasDe(dia);
+      const picker = `<div class="dias" data-c="1" data-v="${esc(dia)}">${DIAS7.map(d => `<button type="button" class="${sel.includes(d[0]) ? "on" : ""}" data-d="${d[0]}" title="${d[0]}">${d[1]}</button>`).join("")}<small>${esc(dia)}</small></div>`;
+      return `<tr><td><select data-c="0">${opt(NIVELES, nivel)}</select></td><td>${picker}</td>
         <td><input data-c="2" value="${esc(hora)}" placeholder="1:00 p. m."></td><td><input data-c="3" value="${esc(r[3] || "")}" placeholder="${esc(abrevJS(nivel, dia, hora))}" size="6"></td>
         <td><input data-c="4" type="number" min="0" value="${esc(r[4] || "")}" style="width:70px"></td><td class="c"><input data-c="5" type="checkbox"${/^no/i.test(r[5] || "") ? "" : " checked"}></td>
         <td class="c">${insc}</td><td><button type="button" class="link quita">Quitar</button></td></tr>`;
     };
-    $("#adm-tab").innerHTML = `<p class="hint">Hora con el formato <b>1:00 p. m.</b> La abreviación se calcula sola si la dejas vacía. Cupo 0 = sin límite. Desmarca "Activo" para ocultar un horario sin borrarlo.</p>
+    $("#adm-tab").innerHTML = `<p class="hint">Día: toca una o varias letras (L M X J V S D), por ejemplo <b>M</b> y <b>J</b> para martes y jueves. Hora con el formato <b>1:00 p. m.</b> La abreviación se calcula sola si la dejas vacía. Cupo 0 = sin límite. Desmarca "Activo" para ocultar un horario sin borrarlo.</p>
       <div class="adm-scroll"><table class="adm-t"><thead><tr><th>Nivel</th><th>Día</th><th>Hora</th><th>Sigla</th><th>Cupo</th><th>Activo</th><th>Inscritos</th><th></th></tr></thead>
       <tbody>${filas.map(fila).join("")}</tbody></table></div><button type="button" class="btn btn-ghost btn-sm" id="adm-add">+ Agregar horario</button>`;
     const tb = $("#adm-tab tbody");
-    tb.addEventListener("click", e => { if (e.target.classList.contains("quita")) e.target.closest("tr").remove(); });
-    tb.addEventListener("input", e => { const tr = e.target.closest("tr"); const g = c => tr.querySelector(`[data-c="${c}"]`).value; tr.querySelector('[data-c="3"]').placeholder = abrevJS(g(0), g(1), g(2)); });
+    const sigla = tr => { const g = c => { const el = tr.querySelector(`[data-c="${c}"]`); return el.dataset.v != null ? el.dataset.v : el.value; }; tr.querySelector('[data-c="3"]').placeholder = abrevJS(g(0), g(1), g(2)); };
+    tb.addEventListener("click", e => {
+      if (e.target.classList.contains("quita")) { e.target.closest("tr").remove(); return; }
+      const b = e.target.closest(".dias button"); if (!b) return;
+      b.classList.toggle("on");
+      const box = b.parentElement, v = unirDias($$("button.on", box).map(x => x.dataset.d));
+      box.dataset.v = v; box.querySelector("small").textContent = v || "Escoge el día";
+      sigla(b.closest("tr"));
+    });
+    tb.addEventListener("input", e => sigla(e.target.closest("tr")));
     $("#adm-add").addEventListener("click", () => { tb.insertAdjacentHTML("beforeend", fila(["Pulpitos", "Sábados", "1:00 p. m.", "", 8, "Sí"])); });
   }
   function admCostos() {
@@ -631,6 +788,45 @@
         return `<label class="field" data-k="${esc(k)}"><span>${esc(k)}</span>${campo}</label>`;
       }).join("")}</div>`;
   }
+  const COLORES = ["#3ba7db", "#d62839", "#1fa855", "#f2a900", "#8e44ad", "#e67e22", "#13307a", "#16a085"];
+  function admCalendario() {
+    if (!A.cal) {
+      const filas = (A.datos.calendario || []).slice(1).filter(r => String(r[0] || "").trim());
+      A.cal = filas.map((r, i) => ({ ciclo: String(r[0]).trim(), color: /^#[0-9a-f]{6}$/i.test(String(r[1]).trim()) ? String(r[1]).trim() : COLORES[i % COLORES.length],
+        fechas: String(r[2] || "").split(/[,;\s]+/).map(f => { let m = f.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return iso(+m[1], m[2] - 1, +m[3]); m = f.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? iso(+m[3], m[2] - 1, +m[1]) : ""; }).filter(Boolean), nota: String(r[3] || "") }));
+      A.calSel = 0; A.calY = anioInicial(A.cal);
+      if (!A.cal.length) A.cal.push({ ciclo: (A.datos.periodo || new Date().getFullYear() + "-1"), color: COLORES[0], fechas: [], nota: "" });
+    }
+    const filas = A.cal.map((c, i) => `<tr class="${i === A.calSel ? "sel" : ""}" data-i="${i}"><td class="c"><input type="radio" name="calsel"${i === A.calSel ? " checked" : ""}></td>
+      <td><input data-f="ciclo" value="${esc(c.ciclo)}"></td><td><input data-f="color" type="color" value="${esc(c.color)}"></td>
+      <td class="c dias-n">${resumenDias(c.fechas) || "—"}</td><td><input data-f="nota" value="${esc(c.nota)}" placeholder="Opcional"></td><td><button type="button" class="link quita">Quitar</button></td></tr>`).join("");
+    $("#adm-tab").innerHTML = `<p class="hint">1) Escoge el ciclo con el círculo. 2) Toca en el calendario cada día de clase de ese ciclo (tócalo otra vez para quitarlo). Si el ciclo tiene grupos de sábado y de domingo, marca los dos: se cuentan por separado (ej. 8 sábados · 8 domingos). Los ciclos y sus colores salen en la página con el botón "Ver fechas" de esta sede. 3) Guarda los cambios.</p>
+      <div class="adm-scroll"><table class="adm-t"><thead><tr><th></th><th>Ciclo</th><th>Color</th><th>Días de clase</th><th>Nota</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="adm-add">+ Agregar ciclo</button>
+      <div class="cal-nav"><button type="button" class="btn btn-ghost btn-sm" data-y="-1">‹ ${A.calY - 1}</button><b>${A.calY}</b><button type="button" class="btn btn-ghost btn-sm" data-y="1">${A.calY + 1} ›</button></div>
+      <div id="adm-cal">${calHTML(A.cal, A.calY, { click: true })}</div>`;
+    const tb = $("#adm-tab tbody");
+    tb.addEventListener("input", e => { const tr = e.target.closest("tr"), c = A.cal[+tr.dataset.i]; c[e.target.dataset.f] = e.target.value; if (e.target.dataset.f === "color") $("#adm-cal").innerHTML = calHTML(A.cal, A.calY, { click: true }); });
+    tb.addEventListener("click", e => {
+      const tr = e.target.closest("tr"); if (!tr) return; const i = +tr.dataset.i;
+      if (e.target.classList.contains("quita")) { if (A.cal[i].fechas.length && !confirm(`¿Quitar el ciclo ${A.cal[i].ciclo} y sus ${A.cal[i].fechas.length} fechas?`)) return; A.cal.splice(i, 1); A.calSel = 0; admCalendario(); return; }
+      if (e.target.type === "radio" || e.target.tagName === "TD") { A.calSel = i; $$("tr", tb).forEach(x => x.classList.toggle("sel", +x.dataset.i === i)); tr.querySelector('input[type="radio"]').checked = true; }
+    });
+    $("#adm-add").addEventListener("click", () => {
+      const sig = siguienteCiclo(A.cal.map(c => ({ ciclo: c.ciclo })));
+      A.cal.push({ ciclo: sig, color: COLORES[A.cal.length % COLORES.length], fechas: [], nota: "" }); A.calSel = A.cal.length - 1; admCalendario();
+    });
+    $$("#adm-tab .cal-nav button").forEach(b => b.addEventListener("click", () => { A.calY += Number(b.dataset.y); admCalendario(); }));
+    $("#adm-cal").addEventListener("click", e => {
+      const d = e.target.closest(".cal-d"); if (!d || !A.cal[A.calSel]) return;
+      const f = d.dataset.f, actual = A.cal[A.calSel];
+      const yaEra = actual.fechas.includes(f);
+      A.cal.forEach(c => { c.fechas = c.fechas.filter(x => x !== f); });
+      if (!yaEra) actual.fechas.push(f);
+      $("#adm-cal").innerHTML = calHTML(A.cal, A.calY, { click: true });
+      tb.querySelectorAll("tr").forEach(tr => { tr.children[3].textContent = resumenDias(A.cal[+tr.dataset.i].fechas) || "—"; });
+    });
+  }
   function siguienteCiclo(lista) {
     const ult = [...lista].reverse().find(c => /^(\d{4})-(\d+)$/.test(c.ciclo));
     if (!ult) return new Date().getFullYear() + "-1";
@@ -643,6 +839,12 @@
     const accion = (c, i) => c.activo ? "" : i > iAct
       ? `<button type="button" class="btn btn-ghost btn-sm activar" data-id="${esc(c.id)}" data-n="${esc(c.ciclo)}">Activar</button>`
       : '';
+    const esp = A.datos.espera || [];
+    const espHTML = esp.length ? `<div class="adm-espera"><h3>Lista de espera</h3><p class="hint">Se activa y desactiva aparte: no cambia el ciclo activo. Mientras esté activa, la página muestra el formulario "Lista de espera" para esta sede.</p>
+      ${esp.map(e => `<div class="adm-espera-row"><b>${esc(e.ciclo)}</b> <span class="cupo" style="background:${e.activo ? "#1fa855" : "#8a94a8"}">${e.activo ? "Activa" : "Inactiva"}</span>
+        <a href="${esc(e.url)}" target="_blank" rel="noopener">Abrir libro</a>
+        <button type="button" class="btn btn-ghost btn-sm esp-toggle" data-id="${esc(e.id)}" data-on="${e.activo ? 0 : 1}">${e.activo ? "Desactivar" : "Activar"}</button></div>`).join("")}</div>`
+      : `<div class="adm-espera"><h3>Lista de espera</h3><p class="hint">Para tenerla, agrega en CONFIGURACIÓN APP (pestaña de esta sede) una fila con un ciclo que diga "Lista de espera" y el ID de su libro.</p></div>`;
     $("#adm-tab").innerHTML = `<p class="hint">Las inscripciones de la página llegan al ciclo <b>activo</b>. Esta lista es la misma de la pestaña ${esc(C.sedes[A.sede].nombre.replace("Sede ", ""))} de CONFIGURACIÓN APP.</p>
       <div class="adm-scroll"><table class="adm-t"><thead><tr><th>Ciclo</th><th>Libro</th><th>Estado</th><th></th></tr></thead><tbody>
       ${lista.map((c, i) => [c, i]).reverse().map(([c, i]) => `<tr><td><b>${esc(c.ciclo || "—")}</b></td><td><a href="${esc(c.url)}" target="_blank" rel="noopener">Abrir libro</a></td>
@@ -653,7 +855,14 @@
         <p class="hint">Se crea un libro nuevo en la misma carpeta del ciclo activo, compartido con quienes editan CONFIGURACIÓN APP y el Libro Permanente, con su pestaña Inscripciones y los horarios copiados del ciclo activo, y se agrega a CONFIGURACIÓN APP.</p>
         <div class="adm-nuevo-row"><label class="field"><span>Nombre del ciclo</span><input id="adm-ciclo" value="${esc(siguienteCiclo(lista))}"></label>
         <label class="check"><input type="checkbox" id="adm-activar"><span>Activarlo ahora (las inscripciones empezarán a llegar a este libro)</span></label>
-        <button type="button" class="btn btn-red" id="adm-crear">Crear ciclo</button></div></div>`;
+        <button type="button" class="btn btn-red" id="adm-crear">Crear ciclo</button></div></div>` + espHTML;
+    $$("#adm-tab .esp-toggle").forEach(b => b.addEventListener("click", async () => {
+      const on = b.dataset.on === "1";
+      if (!confirm(on ? "¿Activar la lista de espera? La página mostrará el formulario para anotarse." : "¿Desactivar la lista de espera? El formulario dejará de verse en la página.")) return;
+      b.disabled = true; b.textContent = on ? "Activando…" : "Desactivando…";
+      try { A.datos = await admPost({ accion: "ciclo", op: "espera", token: A.token, id: b.dataset.id, activo: on }); admPanel(on ? "✓ Lista de espera activa." : "✓ Lista de espera desactivada."); await cargarConfig(A.sede); }
+      catch (e) { if (A.token) { $("#adm-msg").textContent = e.message; b.disabled = false; b.textContent = on ? "Activar" : "Desactivar"; } }
+    }));
     $$("#adm-tab .activar").forEach(b => b.addEventListener("click", async () => {
       if (!confirm(`¿Activar el ciclo ${b.dataset.n}? Desde ahora las inscripciones llegarán a ese libro.`)) return;
       b.disabled = true; b.textContent = "Activando…";
@@ -673,19 +882,21 @@
     const b = $("#adm-guardar"), msgEl = $("#adm-msg");
     let filas;
     if (A.tab === "general") filas = $$("#adm-tab [data-k]").map(l => [l.dataset.k, l.querySelector("[data-v]").value]);
-    else filas = $$("#adm-tab tbody tr").map(tr => $$("[data-c]", tr).map(el => el.type === "checkbox" ? (el.checked ? "Sí" : "No") : el.value.trim()));
+    else if (A.tab === "calendario") filas = A.cal.filter(c => c.ciclo.trim()).map(c => [c.ciclo.trim(), c.color, c.fechas.slice().sort().join(", "), c.nota || ""]);
+    else filas = $$("#adm-tab tbody tr").map(tr => $$("[data-c]", tr).map(el => el.dataset.v != null ? el.dataset.v : el.type === "checkbox" ? (el.checked ? "Sí" : "No") : el.value.trim()));
     if (A.tab === "horarios") {
       const malas = filas.filter(f => !f[2] || !/\d/.test(f[2]));
       if (malas.length) { msgEl.textContent = "Revisa la hora de todos los horarios (ej.: 1:00 p. m.)."; return; }
+      if (filas.some(f => !f[1])) { msgEl.textContent = "Cada horario necesita al menos un día."; return; }
       filas = filas.map(f => [f[0], f[1], f[2], f[3], Number(f[4] || 0), f[5]]);
     }
-    if (!filas.length) { msgEl.textContent = "No hay filas para guardar."; return; }
+    if (!filas.length && A.tab !== "calendario") { msgEl.textContent = "No hay filas para guardar."; return; }
     b.disabled = true; b.textContent = "Guardando…";
     try {
       A.datos = await admPost({ accion: "guardar", token: A.token, seccion: A.tab, filas });
       admPanel("✓ Cambios guardados. La página ya muestra la información nueva.");
       await cargarConfig(A.sede);
-    } catch (e) { if (A.token) { msgEl.textContent = "No se pudo guardar: " + e.message; b.disabled = false; b.textContent = "Guardar cambios"; } }
+    } catch (e) { if (A.token) { msgEl.textContent = "No se pudo guardar: " + e.message + (A.tab === "calendario" && /incompletos/i.test(e.message) ? " — el Apps Script de esta sede aún no tiene el Code.gs nuevo (pégalo y haz Nueva versión)." : ""); b.disabled = false; b.textContent = "Guardar cambios"; } }
   }
   $("#admin-open").addEventListener("click", () => { adm.hidden = false; document.body.style.overflow = "hidden"; if (A.token) admPanel(); else admLogin(); });
   const cerrarAdm = () => { adm.hidden = true; document.body.style.overflow = ""; };
@@ -695,7 +906,7 @@
 
   /* =================== arranque =================== */
   sedeKeys.forEach(k => { try { const c = JSON.parse(localStorage.getItem(LS + k) || "null"); if (c) { CFG[k] = c; conteos[k] = c.conteo || {}; } } catch (e) {} });
-  renderSedes(); renderCostos(); renderTraer();
+  renderSedes(); renderCostos(); renderTraer(); renderEspera();
   loadDraft(); fillPago(); go(0, false);
   sedeKeys.forEach(cargarConfig);
 })();

@@ -280,3 +280,49 @@ select:disabled{background:var(--bg2);color:var(--muted);cursor:not-allowed}
 .pass-wrap input{padding-right:52px;width:100%}
 .pass-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px;cursor:pointer;color:#5b6b8c;display:flex;border-radius:8px}
 .pass-eye:hover{color:#13307a;background:#eef2fb}
+
+/* lista de espera */
+.trampa{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.choices-2 .choice{min-width:150px}
+.espera-panel{max-width:900px}
+.espera-panel .btn{margin-top:6px}
+.adm-espera{margin-top:16px;border:1.5px dashed #f2a900;border-radius:12px;padding:12px 16px;background:#fffaf0}
+.adm-espera h3{margin:0 0 4px;color:var(--navy);text-transform:uppercase;font-size:1.25rem}
+.adm-espera-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px}
+
+/* días combinados en Horarios */
+.dias{display:flex;flex-wrap:wrap;gap:3px;align-items:center;min-width:196px}
+.dias button{width:24px;height:26px;border:1px solid var(--line);background:#fff;border-radius:6px;font-weight:800;font-size:.75rem;color:var(--navy);cursor:pointer;padding:0}
+.dias button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.dias small{width:100%;font-size:.72rem;color:var(--muted)}
+
+/* calendario de fechas */
+.cal-year{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px 18px}
+.cal-m b{display:block;font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;color:var(--navy);margin-bottom:4px;font-size:1.05rem}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:.78rem}
+.cal-g i{font-style:normal;font-weight:800;color:var(--muted);font-size:.66rem}
+.cal-d{padding:4px 0;border-radius:6px;color:var(--ink)}
+.cal-d.on{color:#fff;font-weight:800}
+.cal-d.hoy{outline:2px solid var(--red);outline-offset:-2px}
+.cal-d.clic{cursor:pointer}
+.cal-d.clic:hover{background:#eef2fb}
+.cal-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin:12px 0}
+.cal-nav b{font-family:"Barlow Condensed",sans-serif;font-size:1.5rem;color:var(--navy)}
+.cal-ley{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 14px;font-size:.88rem;color:var(--ink)}
+.cal-ley i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.adm-t tr.sel td{background:var(--ice)}
+.adm-t input[type=color]{width:46px;height:30px;padding:0;border:1px solid var(--line);border-radius:6px;background:#fff}
+#mismo-wrap{margin:4px 0 12px}
+.verif-tel{margin-top:10px}
+
+/* sedes: botones Ver horarios / fechas / fotos */
+.sede-ver{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.sede-horarios{margin-bottom:12px}
+.fotos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.foto{padding:0;border:0;background:#eef2fb;border-radius:12px;overflow:hidden;cursor:zoom-in;aspect-ratio:1/1}
+.foto img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
+.foto:hover img{transform:scale(1.04)}
+.fotos-big{text-align:center}
+.fotos-big img{max-width:100%;max-height:70vh;border-radius:12px;display:block;margin:0 auto 10px}
+.fotos-acc{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+.verif-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}

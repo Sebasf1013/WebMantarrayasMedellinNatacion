@@ -13,8 +13,8 @@
   const urlDe = k => (C.sedes[k] && C.sedes[k].appsScriptUrl) || "";
   const principal = C.sedes[C.sedePrincipal] ? C.sedePrincipal : sedeKeys[0];
   const MSG = C.mensajeWhatsApp || "Hola, vengo de la página web y quiero más información sobre las sedes y las clases de natación.";
-  const NIVELES = ["Pulpitos", "Pingüinos", "Ranas", "Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1)), "Semillero",
-    ...Array.from({ length: 9 }, (_, i) => "Adultos " + i), "Hidroaeróbicos"];
+  const NIVELES = ["Pulpitos", "Pingüinos", "Ranas", "Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1)), "Semillero niños",
+    ...Array.from({ length: 9 }, (_, i) => "Adultos " + i), "Semillero adultos", "Hidroaeróbicos"];
   const CFG = {};            // configuración de cada sede (viene del Libro Permanente)
   const conteos = {};        // inscritos por "Nivel|Horario"
   let enviados = new Set();
@@ -98,6 +98,7 @@
     return ORDEN_SEM.filter(w => n[w]).map(w => `${n[w]} ${n[w] === 1 ? DSEM1[w] : DSEM[w]}`).join(" · ");
   }
   const fechaCorta = f => { const [y, m, d] = f.split("-").map(Number); return `${d} ${MESES[m - 1].slice(0, 3).toLowerCase()}`; };
+  const finDeSemana = f => { const [y, m, d] = f.split("-").map(Number); const w = new Date(y, m - 1, d).getDay(); return w === 0 || w === 6; };
   // ciclos: [{ciclo, color, fechas:[aaaa-mm-dd]}] · opts.click(fecha) para el panel
   function calHTML(ciclos, year, opts = {}) {
     const mapa = {}; ciclos.forEach((c, i) => c.fechas.forEach(f => { mapa[f] = i; }));
@@ -112,22 +113,31 @@
       return `<div class="cal-m"><b>${mes}</b><div class="cal-g"><i>L</i><i>M</i><i>X</i><i>J</i><i>V</i><i>S</i><i>D</i>${celdas}</div></div>`;
     }).join("")}</div>`;
   }
-  const leyendaHTML = ciclos => `<div class="cal-ley">${ciclos.filter(c => c.fechas.length).map(c =>
-    `<span><i style="background:${esc(c.color)}"></i><b>${esc(c.ciclo)}</b> ${resumenDias(c.fechas)} · ${fechaCorta(c.fechas[0])} a ${fechaCorta(c.fechas[c.fechas.length - 1])}${c.nota ? " · " + esc(c.nota) : ""}</span>`).join("")}</div>`;
+  // Leyenda: un ciclo por renglón, con inicio y fin (fin de semana y entre semana por separado) y número de clases
+  function leyendaHTML(ciclos) {
+    const rango = fs => `Inicio <b>${fechaCorta(fs[0])}</b> · fin <b>${fechaCorta(fs[fs.length - 1])}</b>`;
+    return `<div class="cal-ley">${ciclos.filter(c => c.fechas.length).map(c =>
+      `<div class="cal-ley-i"><i style="background:${esc(c.color)}"></i><div><b>${esc(c.ciclo)}</b> · ${Number(c.clases) || 8} clases${c.nota ? ` · <span class="hint">${esc(c.nota)}</span>` : ""}<small>${rango(c.fechas)}</small></div></div>`).join("")}</div>`;
+  }
   function anioInicial(ciclos) {
     const hoy = new Date(), hoyIso = iso(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
     const todas = ciclos.flatMap(c => c.fechas).sort(), prox = todas.find(f => f >= hoyIso) || todas[todas.length - 1];
     return prox ? Number(prox.slice(0, 4)) : hoy.getFullYear() + (hoy.getMonth() >= 10 ? 1 : 0);   // sin fechas: en nov/dic ya se planea el año siguiente
   }
+  // Ver fechas: pestañas "Fin de semana" y "Entre semana"; cada una muestra solo sus ciclos y sus días
   function abrirFechas(k) {
-    const ciclos = (CFG[k] && CFG[k].calendario || []).filter(c => c.fechas.length); if (!ciclos.length) return;
-    let y = anioInicial(ciclos);
-    const anios = [...new Set(ciclos.flatMap(c => c.fechas.map(f => Number(f.slice(0, 4)))))].sort();
+    const todos = (CFG[k] && CFG[k].calendario || []).filter(c => c.fechas.length); if (!todos.length) return;
+    const de = tipo => todos.map(c => ({ ...c, fechas: c.fechas.filter(f => tipo === "fds" ? finDeSemana(f) : !finDeSemana(f)) })).filter(c => c.fechas.length);
+    const grupos = { fds: de("fds"), sem: de("sem") };
+    let tipo = grupos.fds.length ? "fds" : "sem", y = anioInicial(grupos[tipo]);
     const pinta = () => {
+      const ciclos = grupos[tipo], anios = [...new Set(ciclos.flatMap(c => c.fechas.map(f => Number(f.slice(0, 4)))))].sort();
       $("#cal-title").textContent = "Fechas de clase · " + C.sedes[k].nombre;
-      $("#cal-body").innerHTML = `<div class="cal-nav"><button type="button" class="btn btn-ghost btn-sm" data-y="-1"${y <= anios[0] ? " disabled" : ""}>‹ ${y - 1}</button><b>${y}</b><button type="button" class="btn btn-ghost btn-sm" data-y="1"${y >= anios[anios.length - 1] ? " disabled" : ""}>${y + 1} ›</button></div>`
+      const tabs = grupos.fds.length && grupos.sem.length ? `<div class="cal-tabs"><button type="button" data-t="fds" class="${tipo === "fds" ? "on" : ""}">Clases de fin de semana</button><button type="button" data-t="sem" class="${tipo === "sem" ? "on" : ""}">Clases entre semana</button></div>` : "";
+      $("#cal-body").innerHTML = tabs + `<div class="cal-nav"><button type="button" class="btn btn-ghost btn-sm" data-y="-1"${y <= anios[0] ? " disabled" : ""}>‹ ${y - 1}</button><b>${y}</b><button type="button" class="btn btn-ghost btn-sm" data-y="1"${y >= anios[anios.length - 1] ? " disabled" : ""}>${y + 1} ›</button></div>`
         + leyendaHTML(ciclos.filter(c => c.fechas.some(f => f.startsWith(String(y))))) + calHTML(ciclos, y);
       $$("#cal-body .cal-nav button").forEach(b => b.addEventListener("click", () => { y += Number(b.dataset.y); pinta(); }));
+      $$("#cal-body .cal-tabs button").forEach(b => b.addEventListener("click", () => { tipo = b.dataset.t; y = anioInicial(grupos[tipo]); pinta(); }));
     };
     pinta(); $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
   }
@@ -668,7 +678,7 @@
   const A = { token: "", sede: "", datos: null, tab: "horarios" };
   const adm = $("#admin"), admBody = $("#admin-body");
   function abrevJS(nivel, dia, hora) {
-    const base = { "Pulpitos": "Pu", "Pingüinos": "Pi", "Ranas": "Ra", "Tiburones": "Ti", "Semillero": "Se", "Hidroaeróbicos": "Hi" }[nivel]
+    const base = { "Pulpitos": "Pu", "Pingüinos": "Pi", "Ranas": "Ra", "Tiburones": "Ti", "Semillero niños": "SN", "Semillero adultos": "SA", "Hidroaeróbicos": "Hi" }[nivel]
       || ((/^Nivel (\d+)/.exec(nivel) || [])[1] ? "N" + /^Nivel (\d+)/.exec(nivel)[1] : (/^Adultos (\d+)/.exec(nivel) || [])[1] != null ? "A" + /^Adultos (\d+)/.exec(nivel)[1] : String(nivel).slice(0, 2));
     const h = String(hora).match(/\d+/);
     return base + letrasDias(dia) + (h ? Number(h[0]) : "");
@@ -740,7 +750,7 @@
     const filas = A.datos.horarios.slice(1).filter(r => r.some(x => String(x).trim()));
     const opt = (lista, v) => lista.map(x => `<option${x === v ? " selected" : ""}>${esc(x)}</option>`).join("");
     const fila = r => {
-      const nivel = NIVELES.find(n => n === r[0]) || r[0] || "Pulpitos", dia = r[1] || "Sábados", hora = r[2] || "1:00 p. m.";
+      const nivel = NIVELES.find(n => n === r[0]) || (/semillero/i.test(r[0] || "") ? (/adult/i.test(r[0]) ? "Semillero adultos" : "Semillero niños") : "") || r[0] || "Pulpitos", dia = r[1] || "Sábados", hora = r[2] || "1:00 p. m.";
       const insc = (A.datos.conteo || {})[clave(nivel, dia + " " + hora)] || 0;
       const sel = diasDe(dia);
       const picker = `<div class="dias" data-c="1" data-v="${esc(dia)}">${DIAS7.map(d => `<button type="button" class="${sel.includes(d[0]) ? "on" : ""}" data-d="${d[0]}" title="${d[0]}">${d[1]}</button>`).join("")}<small>${esc(dia)}</small></div>`;
@@ -827,15 +837,15 @@
     if (!A.cal) {
       const filas = (A.datos.calendario || []).slice(1).filter(r => String(r[0] || "").trim());
       A.cal = filas.map((r, i) => ({ ciclo: String(r[0]).trim(), color: /^#[0-9a-f]{6}$/i.test(String(r[1]).trim()) ? String(r[1]).trim() : COLORES[i % COLORES.length],
-        fechas: String(r[2] || "").split(/[,;\s]+/).map(f => { let m = f.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return iso(+m[1], m[2] - 1, +m[3]); m = f.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? iso(+m[3], m[2] - 1, +m[1]) : ""; }).filter(Boolean), nota: String(r[3] || "") }));
+        fechas: String(r[2] || "").split(/[,;\s]+/).map(f => { let m = f.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return iso(+m[1], m[2] - 1, +m[3]); m = f.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? iso(+m[3], m[2] - 1, +m[1]) : ""; }).filter(Boolean), nota: String(r[3] || ""), clases: Number(String(r[4] || "").replace(/\D/g, "")) || 8 }));
       A.calSel = 0; A.calY = anioInicial(A.cal);
-      if (!A.cal.length) A.cal.push({ ciclo: (A.datos.periodo || new Date().getFullYear() + "-1"), color: COLORES[0], fechas: [], nota: "" });
+      if (!A.cal.length) A.cal.push({ ciclo: (A.datos.periodo || new Date().getFullYear() + "-1"), color: COLORES[0], fechas: [], nota: "", clases: 8 });
     }
     const filas = A.cal.map((c, i) => `<tr class="${i === A.calSel ? "sel" : ""}" data-i="${i}"><td class="c"><input type="radio" name="calsel"${i === A.calSel ? " checked" : ""}></td>
       <td><input data-f="ciclo" value="${esc(c.ciclo)}"></td><td><input data-f="color" type="color" value="${esc(c.color)}"></td>
-      <td class="c dias-n">${resumenDias(c.fechas) || "—"}</td><td><input data-f="nota" value="${esc(c.nota)}" placeholder="Opcional"></td><td><button type="button" class="link quita">Quitar</button></td></tr>`).join("");
-    $("#adm-tab").innerHTML = `<p class="hint">1) Escoge el ciclo con el círculo. 2) Toca en el calendario cada día de clase de ese ciclo (tócalo otra vez para quitarlo). Si el ciclo tiene grupos de sábado y de domingo, marca los dos: se cuentan por separado (ej. 8 sábados · 8 domingos). Los ciclos y sus colores salen en la página con el botón "Ver fechas" de esta sede. 3) Guarda los cambios.</p>
-      <div class="adm-scroll"><table class="adm-t"><thead><tr><th></th><th>Ciclo</th><th>Color</th><th>Días de clase</th><th>Nota</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>
+      <td class="c dias-n">${resumenDias(c.fechas) || "—"}</td><td><input data-f="clases" type="number" min="1" value="${esc(c.clases || 8)}" style="width:64px"></td><td><input data-f="nota" value="${esc(c.nota)}" placeholder="Opcional"></td><td><button type="button" class="link quita">Quitar</button></td></tr>`).join("");
+    $("#adm-tab").innerHTML = `<p class="hint">1) Escoge el ciclo con el círculo. 2) Toca en el calendario cada día de clase de ese ciclo (tócalo otra vez para quitarlo). Para las clases entre semana crea ciclos aparte (ej. "2027-1 Semana A" y "2027-1 Semana B"). En la página, "Ver fechas" tiene dos pestañas: "Clases de fin de semana" y "Clases entre semana", y cada una muestra solo sus ciclos y sus días. En "Clases" va cuántas clases tiene cada grupo (normalmente 8). Los ciclos y sus colores salen en la página con el botón "Ver fechas" de esta sede. 3) Guarda los cambios.</p>
+      <div class="adm-scroll"><table class="adm-t"><thead><tr><th></th><th>Ciclo</th><th>Color</th><th>Días marcados</th><th>Clases</th><th>Nota</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>
       <button type="button" class="btn btn-ghost btn-sm" id="adm-add">+ Agregar ciclo</button>
       <div class="cal-nav"><button type="button" class="btn btn-ghost btn-sm" data-y="-1">‹ ${A.calY - 1}</button><b>${A.calY}</b><button type="button" class="btn btn-ghost btn-sm" data-y="1">${A.calY + 1} ›</button></div>
       <div id="adm-cal">${calHTML(A.cal, A.calY, { click: true })}</div>`;
@@ -848,7 +858,7 @@
     });
     $("#adm-add").addEventListener("click", () => {
       const sig = siguienteCiclo(A.cal.map(c => ({ ciclo: c.ciclo })));
-      A.cal.push({ ciclo: sig, color: COLORES[A.cal.length % COLORES.length], fechas: [], nota: "" }); A.calSel = A.cal.length - 1; admCalendario();
+      A.cal.push({ ciclo: sig, color: COLORES[A.cal.length % COLORES.length], fechas: [], nota: "", clases: 8 }); A.calSel = A.cal.length - 1; admCalendario();
     });
     $$("#adm-tab .cal-nav button").forEach(b => b.addEventListener("click", () => { A.calY += Number(b.dataset.y); admCalendario(); }));
     $("#adm-cal").addEventListener("click", e => {
@@ -916,7 +926,7 @@
     const b = $("#adm-guardar"), msgEl = $("#adm-msg");
     let filas;
     if (A.tab === "general") filas = $$("#adm-tab [data-k]").map(l => [l.dataset.k, l.querySelector("[data-v]").value]);
-    else if (A.tab === "calendario") filas = A.cal.filter(c => c.ciclo.trim()).map(c => [c.ciclo.trim(), c.color, c.fechas.slice().sort().join(", "), c.nota || ""]);
+    else if (A.tab === "calendario") filas = A.cal.filter(c => c.ciclo.trim()).map(c => [c.ciclo.trim(), c.color, c.fechas.slice().sort().join(", "), c.nota || "", Number(c.clases) || 8]);
     else filas = $$("#adm-tab tbody tr").map(tr => $$("[data-c]", tr).map(el => el.dataset.v != null ? el.dataset.v : el.type === "checkbox" ? (el.checked ? "Sí" : "No") : el.value.trim()));
     if (A.tab === "horarios") {
       const malas = filas.filter(f => !f[2] || !/\d/.test(f[2]));

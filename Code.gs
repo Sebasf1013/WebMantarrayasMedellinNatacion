@@ -58,10 +58,10 @@ const ALIAS = {
 };
 
 const NIVELES = ['Pulpitos', 'Pingüinos', 'Ranas', 'Tiburones',
-  'Nivel 1', 'Nivel 2', 'Nivel 3', 'Nivel 4', 'Nivel 5', 'Nivel 6', 'Nivel 7', 'Nivel 8',
-  'Adultos 0', 'Adultos 1', 'Adultos 2', 'Adultos 3', 'Adultos 4', 'Adultos 5', 'Adultos 6', 'Adultos 7', 'Adultos 8',
+  'Nivel 1', 'Nivel 2', 'Nivel 3', 'Nivel 4', 'Nivel 5', 'Nivel 6', 'Nivel 7', 'Nivel 8', 'Semillero niños',
+  'Adultos 0', 'Adultos 1', 'Adultos 2', 'Adultos 3', 'Adultos 4', 'Adultos 5', 'Adultos 6', 'Adultos 7', 'Adultos 8', 'Semillero adultos',
   'Hidroaeróbicos'];
-const ORDEN_NINOS = NIVELES.slice(0, 12);
+const ORDEN_NINOS = NIVELES.slice(0, 13);   // Pulpitos … Nivel 8 → Semillero niños
 
 /* ============================== ENTRADAS ============================== */
 function doGet(e) {
@@ -139,9 +139,10 @@ function inscribir_(d) {
   try { actualizarOcupacion_(cfg); } catch (e) {}
 
   if (AVISAR_POR_CORREO) try {
-    MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
+    MailApp.sendEmail(correosAviso_(),
       'Nueva inscripción ' + d.sedeNombre + ': ' + d.nombres + ' ' + d.apellidos + ' — ' + d.nivel,
-      d.sedeNombre + '\n' + d.nivel + ' · ' + d.horario + '\nAcudiente: ' + d.acudiente + '\nWhatsApp: ' + d.whatsapp);
+      d.sedeNombre + '\n' + d.nombres + ' ' + d.apellidos + ' (' + d.edad + ' años)\n' + d.nivel + ' · ' + d.horario +
+      '\nAcudiente: ' + d.acudiente + '\nWhatsApp: ' + d.whatsapp + '\n\nVer inscripciones: ' + libroActivo_().getUrl());
   } catch (errCorreo) {}
   return { ok: true };
 }
@@ -247,7 +248,7 @@ function leerConfig_() {
     const ciclo = String(r['ciclo'] || '').trim(), kf = Object.keys(r).find(k => k.indexOf('fechas') === 0);
     if (!ciclo || !kf) return;
     const fechas = String(r[kf] || '').split(/[,;\s]+/).map(fecha_).filter(Boolean).sort();
-    cfg.calendario.push({ ciclo: ciclo, color: /^#[0-9a-f]{6}$/i.test(String(r['color'] || '').trim()) ? String(r['color']).trim() : '#3ba7db', fechas: fechas, nota: String(r['nota'] || '') });
+    cfg.calendario.push({ ciclo: ciclo, color: /^#[0-9a-f]{6}$/i.test(String(r['color'] || '').trim()) ? String(r['color']).trim() : '#3ba7db', fechas: fechas, nota: String(r['nota'] || ''), clases: num_(r['clases']) || 8 });
   });
 
   cache.put(key, JSON.stringify(cfg), 300);   // 5 minutos
@@ -300,12 +301,23 @@ function asegurarHojasWeb_(libro) {
 
   const grupo = 'https://chat.whatsapp.com/JcNUyGn8QDjCKagtJBSHag';
   if (!libro.getSheetByName(T_CALENDARIO)) {
-    crear(T_CALENDARIO, [['Ciclo', 'Color', 'Fechas de clase (aaaa-mm-dd, separadas por coma)', 'Nota']], [120, 90, 520, 220]);
+    crear(T_CALENDARIO, [['Ciclo', 'Color', 'Fechas de clase (aaaa-mm-dd, separadas por coma)', 'Nota', 'Clases']], [120, 90, 520, 220, 70]);
     try { libro.getSheetByName(T_CALENDARIO).getRange('C:C').setNumberFormat('@'); } catch (e) {}
+  } else {
+    try {
+      const shC = libro.getSheetByName(T_CALENDARIO);   // versiones anteriores no tenían la columna Clases
+      if (norm_(shC.getRange(1, 5).getValues()[0][0]) !== 'clases')
+        shC.getRange(1, 5).setValues([['Clases']]).setFontWeight('bold').setBackground('#13307a').setFontColor('#ffffff');
+    } catch (e) {}
   }
   const shG = libro.getSheetByName(T_GENERAL);
-  if (shG && !shG.getDataRange().getValues().some(r => norm_(r[0]).indexOf('carpeta de fotos') === 0))
-    shG.appendRow(['Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)', '']);
+  if (shG) {   // datos que se agregaron en versiones nuevas
+    const ya = shG.getDataRange().getValues().map(r => norm_(r[0]));
+    [['carpeta de fotos', 'Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)'],
+     ['correo para avisos', 'Correo para avisos de inscripción (uno o varios, separados por coma)']].forEach(([k, txt]) => {
+      if (!ya.some(x => x.indexOf(k) === 0)) shG.appendRow([txt, '']);
+    });
+  }
   crear(T_GENERAL, [['Dato', 'Valor'],
     ['Periodo (solo se usa si no hay ciclo activo)', '2027-1'],
     ['Banco', esBello ? 'PENDIENTE' : 'Bancolombia — Cuenta de ahorros'],
@@ -317,7 +329,8 @@ function asegurarHojasWeb_(libro) {
     ['Implementos (uno por línea)', 'Traje de baño de licra\nGorro de natación\nChanclas\nGafas (opcional)'],
     ['Pedir documento y EPS a todos (Sí/No)', 'Sí'],
     ['Avisar cuando queden (cupos)', 3],
-    ['Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)', '']], [300, 420]);
+    ['Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)', ''],
+    ['Correo para avisos de inscripción (uno o varios, separados por coma)', '']], [300, 420]);
 }
 
 /* ============================== FOTOS DE LA SEDE ============================== */
@@ -497,6 +510,18 @@ function compartirLibro_(idLibro) {
   return agregados;
 }
 
+/* ============================== AVISOS POR CORREO ============================== */
+// A quién le llega el correo de cada inscripción: el "Correo para avisos" de Web_General (panel → Pagos y datos generales).
+// Si está vacío, a la cuenta dueña de este Apps Script. Nunca se muestra en la página.
+function correosAviso_() {
+  try {
+    const fila = libroPermanente_().getSheetByName(T_GENERAL).getDataRange().getValues().find(r => norm_(r[0]).indexOf('correo para avisos') === 0);
+    const lista = fila ? String(fila[1] || '').split(/[,;\s]+/).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)) : [];
+    if (lista.length) return lista.join(',');
+  } catch (e) {}
+  return Session.getEffectiveUser().getEmail();
+}
+
 /* ============================== LISTA DE ESPERA ============================== */
 // Escribe en el libro de la lista de espera (fila de CONFIGURACIÓN APP cuyo ciclo dice "espera" y está Activo = Si).
 function esperaInscribir_(d) {
@@ -519,7 +544,7 @@ function esperaInscribir_(d) {
     : h.indexOf('sede') >= 0 ? t(d.sedeNombre)
     : ''));
   if (AVISAR_POR_CORREO) try {
-    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Lista de espera ' + t(d.sedeNombre) + ': ' + t(d.nombre),
+    MailApp.sendEmail(correosAviso_(), 'Lista de espera ' + t(d.sedeNombre) + ': ' + t(d.nombre),
       t(d.nombre) + ' (' + edad + ' años) · Inicia de cero: ' + t(d.cero) + '\nAcudiente: ' + t(d.acudiente) + ' · WhatsApp: ' + tel);
   } catch (err) {}
   return { ok: true };
@@ -728,6 +753,7 @@ function columnas_(fila) {
 function nivelDe_(v) {
   const t = norm_(v);
   if (!t) return '';
+  if (t.indexOf('semillero') >= 0) return t.indexOf('adult') >= 0 ? 'Semillero adultos' : 'Semillero niños';
   const m = t.match(/(adultos|nivel)\s*(\d+)/);
   const claves = [['pulpito', 'Pulpitos'], ['pinguino', 'Pingüinos'], ['rana', 'Ranas'], ['tiburon', 'Tiburones'], ['hidro', 'Hidroaeróbicos']];
   let mejor = null, pos = 1e9;
@@ -737,12 +763,12 @@ function nivelDe_(v) {
 }
 function siguiente_(n) {
   const a = n.match(/^Adultos (\d+)$/);
-  if (a) return Number(a[1]) < 8 ? 'Adultos ' + (Number(a[1]) + 1) : n;
+  if (a) return Number(a[1]) < 8 ? 'Adultos ' + (Number(a[1]) + 1) : 'Semillero adultos';
   const i = ORDEN_NINOS.indexOf(n);
   return i >= 0 && i < ORDEN_NINOS.length - 1 ? ORDEN_NINOS[i + 1] : n;
 }
 function abrev_(nivel, dia, hora) {
-  const base = { 'Pulpitos': 'Pu', 'Pingüinos': 'Pi', 'Ranas': 'Ra', 'Tiburones': 'Ti', 'Hidroaeróbicos': 'Hi' }[nivel]
+  const base = { 'Pulpitos': 'Pu', 'Pingüinos': 'Pi', 'Ranas': 'Ra', 'Tiburones': 'Ti', 'Semillero niños': 'SN', 'Semillero adultos': 'SA', 'Hidroaeróbicos': 'Hi' }[nivel]
     || (nivel.match(/^Nivel (\d+)/) ? 'N' + nivel.match(/^Nivel (\d+)/)[1] : nivel.match(/^Adultos (\d+)/) ? 'A' + nivel.match(/^Adultos (\d+)/)[1] : nivel.slice(0, 2));
   const h = String(hora).match(/\d+/);
   return base + letrasDias_(dia) + (h ? Number(h[0]) : '');
@@ -857,6 +883,7 @@ function revisarPermisos() {
     try { const l = SpreadsheetApp.openById(id); Logger.log('✓ ' + nombre + ': "' + l.getName() + '"'); return true; }
     catch (e) { Logger.log('✗ ' + nombre + ' (ID ' + id + '): ' + yo + ' no tiene acceso. Pide que lo compartan como Editor con ' + yo + '.'); return false; }
   };
+  if (!idDe_(CONFIG_APP.id)) { Logger.log('✗ Falta llenar CONFIG_APP.id (arriba, en "LLENA ESTO") con el ID de CONFIGURACIÓN APP.'); return false; }
   if (!prueba('CONFIGURACIÓN APP', idDe_(CONFIG_APP.id))) return false;
   let ok = true, datos;
   try { datos = libroConfig_(); } catch (e) { Logger.log('✗ ' + e.message); return false; }

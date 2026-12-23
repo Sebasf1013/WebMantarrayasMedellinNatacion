@@ -13,7 +13,7 @@
   const urlDe = k => (C.sedes[k] && C.sedes[k].appsScriptUrl) || "";
   const principal = C.sedes[C.sedePrincipal] ? C.sedePrincipal : sedeKeys[0];
   const MSG = C.mensajeWhatsApp || "Hola, vengo de la página web y quiero más información sobre las sedes y las clases de natación.";
-  const NIVELES = ["Pulpitos", "Pingüinos", "Ranas", "Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1)),
+  const NIVELES = ["Pulpitos", "Pingüinos", "Ranas", "Tiburones", ...Array.from({ length: 8 }, (_, i) => "Nivel " + (i + 1)), "Semillero",
     ...Array.from({ length: 9 }, (_, i) => "Adultos " + i), "Hidroaeróbicos"];
   const CFG = {};            // configuración de cada sede (viene del Libro Permanente)
   const conteos = {};        // inscritos por "Nivel|Horario"
@@ -78,7 +78,7 @@
       const abierto = conHorarios.has(k);
       return `<article class="sede"><div class="sede-head"><h3>${esc(s.nombre)}</h3><p>${esc(s.lugar)} · ${esc(s.ciudad)}</p></div>
         <div class="sede-body"><div class="sede-ver">
-          <button type="button" class="btn btn-blue btn-sm ver-horarios" data-k="${k}" aria-expanded="${abierto}">🕒 ${abierto ? "Ocultar horarios" : "Ver horarios"}</button>
+          <button type="button" class="btn btn-blue btn-sm ver-horarios" data-k="${k}" aria-expanded="${abierto}">🕒 ${abierto ? "Ocultar horarios y niveles" : "Ver horarios y niveles"}</button>
           ${fechas ? `<button type="button" class="btn btn-ghost btn-sm ver-fechas" data-k="${k}">📅 Ver fechas</button>` : ""}
           ${fotos ? `<button type="button" class="btn btn-ghost btn-sm ver-fotos" data-k="${k}">📷 Ver fotos</button>` : ""}
           <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">📍 Ver en el mapa</a></div>
@@ -137,7 +137,7 @@
     else if (b.classList.contains("ver-fotos")) abrirFotos(b.dataset.k);
     else {
       const box = b.closest(".sede").querySelector(".sede-horarios"), abrir = box.hidden;
-      box.hidden = !abrir; b.textContent = "🕒 " + (abrir ? "Ocultar horarios" : "Ver horarios"); b.setAttribute("aria-expanded", abrir);
+      box.hidden = !abrir; b.textContent = "🕒 " + (abrir ? "Ocultar horarios y niveles" : "Ver horarios y niveles"); b.setAttribute("aria-expanded", abrir);
     }
   });
   // Fotos: imágenes al azar de la carpeta de Drive de la sede
@@ -668,7 +668,7 @@
   const A = { token: "", sede: "", datos: null, tab: "horarios" };
   const adm = $("#admin"), admBody = $("#admin-body");
   function abrevJS(nivel, dia, hora) {
-    const base = { "Pulpitos": "Pu", "Pingüinos": "Pi", "Ranas": "Ra", "Tiburones": "Ti", "Hidroaeróbicos": "Hi" }[nivel]
+    const base = { "Pulpitos": "Pu", "Pingüinos": "Pi", "Ranas": "Ra", "Tiburones": "Ti", "Semillero": "Se", "Hidroaeróbicos": "Hi" }[nivel]
       || ((/^Nivel (\d+)/.exec(nivel) || [])[1] ? "N" + /^Nivel (\d+)/.exec(nivel)[1] : (/^Adultos (\d+)/.exec(nivel) || [])[1] != null ? "A" + /^Adultos (\d+)/.exec(nivel)[1] : String(nivel).slice(0, 2));
     const h = String(hora).match(/\d+/);
     return base + letrasDias(dia) + (h ? Number(h[0]) : "");
@@ -744,13 +744,13 @@
       const insc = (A.datos.conteo || {})[clave(nivel, dia + " " + hora)] || 0;
       const sel = diasDe(dia);
       const picker = `<div class="dias" data-c="1" data-v="${esc(dia)}">${DIAS7.map(d => `<button type="button" class="${sel.includes(d[0]) ? "on" : ""}" data-d="${d[0]}" title="${d[0]}">${d[1]}</button>`).join("")}<small>${esc(dia)}</small></div>`;
-      return `<tr><td><select data-c="0">${opt(NIVELES, nivel)}</select></td><td>${picker}</td>
+      return `<tr><td class="drag" title="Arrastra para mover">⠿</td><td><select data-c="0">${opt(NIVELES, nivel)}</select></td><td>${picker}</td>
         <td><input data-c="2" value="${esc(hora)}" placeholder="1:00 p. m."></td><td><input data-c="3" value="${esc(r[3] || "")}" placeholder="${esc(abrevJS(nivel, dia, hora))}" size="6"></td>
         <td><input data-c="4" type="number" min="0" value="${esc(r[4] || "")}" style="width:70px"></td><td class="c"><input data-c="5" type="checkbox"${/^no/i.test(r[5] || "") ? "" : " checked"}></td>
-        <td class="c">${insc}</td><td><button type="button" class="link quita">Quitar</button></td></tr>`;
+        <td class="c">${insc}</td><td><button type="button" class="fila-menu" title="Más opciones" aria-label="Más opciones">⋮</button></td></tr>`;
     };
-    $("#adm-tab").innerHTML = `<p class="hint">Día: toca una o varias letras (L M X J V S D), por ejemplo <b>M</b> y <b>J</b> para martes y jueves. Hora con el formato <b>1:00 p. m.</b> La abreviación se calcula sola si la dejas vacía. Cupo 0 = sin límite. Desmarca "Activo" para ocultar un horario sin borrarlo.</p>
-      <div class="adm-scroll"><table class="adm-t"><thead><tr><th>Nivel</th><th>Día</th><th>Hora</th><th>Sigla</th><th>Cupo</th><th>Activo</th><th>Inscritos</th><th></th></tr></thead>
+    $("#adm-tab").innerHTML = `<p class="hint">Arrastra una fila por <b>⠿</b> para cambiarla de lugar. Clic derecho (o <b>⋮</b>) para duplicar, mover o eliminar. Día: toca una o varias letras (L M X J V S D), por ejemplo <b>M</b> y <b>J</b> para martes y jueves. Hora con el formato <b>1:00 p. m.</b> La abreviación se calcula sola si la dejas vacía. Cupo 0 = sin límite. Desmarca "Activo" para ocultar un horario sin borrarlo.</p>
+      <div class="adm-scroll"><table class="adm-t"><thead><tr><th></th><th>Nivel</th><th>Día</th><th>Hora</th><th>Sigla</th><th>Cupo</th><th>Activo</th><th>Inscritos</th><th></th></tr></thead>
       <tbody>${filas.map(fila).join("")}</tbody></table></div><button type="button" class="btn btn-ghost btn-sm" id="adm-add">+ Agregar horario</button>`;
     const tb = $("#adm-tab tbody");
     const sigla = tr => { const g = c => { const el = tr.querySelector(`[data-c="${c}"]`); return el.dataset.v != null ? el.dataset.v : el.value; }; tr.querySelector('[data-c="3"]').placeholder = abrevJS(g(0), g(1), g(2)); };
@@ -763,7 +763,41 @@
       sigla(b.closest("tr"));
     });
     tb.addEventListener("input", e => sigla(e.target.closest("tr")));
-    $("#adm-add").addEventListener("click", () => { tb.insertAdjacentHTML("beforeend", fila(["Pulpitos", "Sábados", "1:00 p. m.", "", 8, "Sí"])); });
+    $("#adm-add").addEventListener("click", () => { tb.insertAdjacentHTML("beforeend", fila(["Pulpitos", "Sábados", "1:00 p. m.", "", 8, "Sí"])); tb.lastElementChild.scrollIntoView({ block: "nearest" }); });
+    const valores = tr => $$("[data-c]", tr).map(el => el.dataset.v != null ? el.dataset.v : el.type === "checkbox" ? (el.checked ? "Sí" : "No") : el.value);
+    const resaltar = tr => { tr.classList.add("flash"); setTimeout(() => tr.classList.remove("flash"), 900); };
+    // arrastrar filas
+    let arrastrada = null;
+    tb.addEventListener("mousedown", e => { const h = e.target.closest(".drag"); if (h) h.parentElement.draggable = true; });
+    tb.addEventListener("dragstart", e => { arrastrada = e.target.closest("tr"); arrastrada.classList.add("moviendo"); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", ""); } catch (x) {} });
+    tb.addEventListener("dragover", e => {
+      if (!arrastrada) return; e.preventDefault();
+      const tr = e.target.closest("tr"); if (!tr || tr === arrastrada) return;
+      const r = tr.getBoundingClientRect(); tb.insertBefore(arrastrada, e.clientY > r.top + r.height / 2 ? tr.nextSibling : tr);
+    });
+    tb.addEventListener("dragend", () => { if (arrastrada) { arrastrada.classList.remove("moviendo"); arrastrada.draggable = false; resaltar(arrastrada); } arrastrada = null; });
+    // menú: clic derecho o ⋮
+    const menu = document.createElement("div"); menu.className = "ctx-menu"; menu.hidden = true;
+    menu.innerHTML = `<button data-a="dup">⧉ Duplicar</button><button data-a="arriba">↑ Mover arriba</button><button data-a="abajo">↓ Mover abajo</button><button data-a="borrar" class="rojo">🗑 Eliminar</button>`;
+    $("#adm-tab").appendChild(menu);
+    let filaMenu = null;
+    const abrirMenu = (tr, x, y) => {
+      filaMenu = tr; menu.hidden = false;
+      const caja = $("#adm-tab").getBoundingClientRect();
+      menu.style.left = Math.min(x - caja.left, caja.width - 190) + "px"; menu.style.top = (y - caja.top) + "px";
+    };
+    tb.addEventListener("contextmenu", e => { const tr = e.target.closest("tr"); if (!tr) return; e.preventDefault(); abrirMenu(tr, e.clientX, e.clientY); });
+    tb.addEventListener("click", e => { const b = e.target.closest(".fila-menu"); if (!b) return; e.stopPropagation(); const r = b.getBoundingClientRect(); abrirMenu(b.closest("tr"), r.left - 150, r.bottom); });
+    menu.addEventListener("click", e => {
+      const a = e.target.closest("button")?.dataset.a, tr = filaMenu; menu.hidden = true; if (!a || !tr) return;
+      if (a === "dup") { tr.insertAdjacentHTML("afterend", fila(valores(tr))); const n = tr.nextElementSibling; sigla(n); resaltar(n); }
+      if (a === "arriba" && tr.previousElementSibling) { tb.insertBefore(tr, tr.previousElementSibling); resaltar(tr); }
+      if (a === "abajo" && tr.nextElementSibling) { tb.insertBefore(tr.nextElementSibling, tr); resaltar(tr); }
+      if (a === "borrar") tr.remove();
+    });
+    if (A.cerrarMenu) { document.removeEventListener("click", A.cerrarMenu); document.removeEventListener("keydown", A.cerrarMenu); }
+    A.cerrarMenu = e => { if (e.type === "click" ? !menu.contains(e.target) : e.key === "Escape") menu.hidden = true; };
+    document.addEventListener("click", A.cerrarMenu); document.addEventListener("keydown", A.cerrarMenu);
   }
   function admCostos() {
     const filas = A.datos.costos.slice(1).filter(r => r.some(x => String(x).trim()));

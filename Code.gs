@@ -237,6 +237,7 @@ function leerConfig_() {
   cfg.periodo = cicloActivo_().ciclo || gv('periodo') || '';
   cfg.pago = { banco: gv('banco'), cuenta: gv('numero de cuenta'), llave: gv('llave'), titular: gv('titular'), qr: qrUrl_(gv('qr')) };
   cfg.grupo = gv('grupo de whatsapp');
+  cfg.fotos = fotosSede_(gv('carpeta de fotos'));
   cfg.implementos = gv('implementos').split(/\n|;/).map(s => s.trim()).filter(Boolean);
   cfg.pedirTodos = /^s/i.test(norm_(gv('pedir documento')));
   cfg.avisar = num_(gv('avisar')) || 3;
@@ -302,6 +303,9 @@ function asegurarHojasWeb_(libro) {
     crear(T_CALENDARIO, [['Ciclo', 'Color', 'Fechas de clase (aaaa-mm-dd, separadas por coma)', 'Nota']], [120, 90, 520, 220]);
     try { libro.getSheetByName(T_CALENDARIO).getRange('C:C').setNumberFormat('@'); } catch (e) {}
   }
+  const shG = libro.getSheetByName(T_GENERAL);
+  if (shG && !shG.getDataRange().getValues().some(r => norm_(r[0]).indexOf('carpeta de fotos') === 0))
+    shG.appendRow(['Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)', '']);
   crear(T_GENERAL, [['Dato', 'Valor'],
     ['Periodo (solo se usa si no hay ciclo activo)', '2027-1'],
     ['Banco', esBello ? 'PENDIENTE' : 'Bancolombia — Cuenta de ahorros'],
@@ -312,7 +316,23 @@ function asegurarHojasWeb_(libro) {
     ['Grupo de WhatsApp', grupo],
     ['Implementos (uno por línea)', 'Traje de baño de licra\nGorro de natación\nChanclas\nGafas (opcional)'],
     ['Pedir documento y EPS a todos (Sí/No)', 'Sí'],
-    ['Avisar cuando queden (cupos)', 3]], [300, 420]);
+    ['Avisar cuando queden (cupos)', 3],
+    ['Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)', '']], [300, 420]);
+}
+
+/* ============================== FOTOS DE LA SEDE ============================== */
+// Lista de imágenes de la carpeta de Drive de la sede (compartida como "Cualquier persona con el enlace").
+function fotosSede_(link) {
+  const id = idDe_(link); if (!id) return [];
+  const cache = CacheService.getScriptCache(), key = 'fot_' + CONFIG_APP.pestana + '_' + id, c = cache.get(key);
+  if (c) return JSON.parse(c);
+  const lista = [];
+  try {
+    const it = DriveApp.getFolderById(id).getFiles();
+    while (it.hasNext() && lista.length < 80) { const f = it.next(); if (/^image\//.test(f.getMimeType())) lista.push(f.getId()); }
+  } catch (e) { Logger.log('Fotos: no pude abrir la carpeta ' + id + ' — ' + e); }
+  cache.put(key, JSON.stringify(lista), 3600);
+  return lista;
 }
 
 /* ============================== ADMINISTRADORES ============================== */
@@ -551,8 +571,11 @@ function buscarRegistro_(p) {
   const idx = indice_();
   const doc = soloDigitos_(p.documento), nac = fecha_(p.nacimiento), tel = ultimos10_(p.whatsapp);
   const nombre = norm_((p.nombres || '') + ' ' + (p.apellidos || '')).split(' ').filter(Boolean);
+  const palabras = nombre.filter(t => t.length >= 3);
   const cand = p.modo === 'nombre'
     ? (nombre.length >= 2 ? idx.filter(r => nombre.every(t => r.n.indexOf(t) >= 0)) : [])
+    : p.modo === 'nacimiento'   // misma fecha de nacimiento y al menos un nombre o apellido igual
+    ? (nac && palabras.length ? idx.filter(r => r.f === nac && palabras.some(t => (' ' + r.n + ' ').indexOf(' ' + t + ' ') >= 0)) : [])
     : idx.filter(r => doc && r.d === doc);
   if (!cand.length) return null;
   const ver = cand.filter(r => (r.f && nac && r.f === nac) || (!r.f && tel && r.t.indexOf(tel) >= 0));
@@ -788,6 +811,7 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 // 1) probarTodo: revisa la configuración, crea las pestañas Web_ si faltan y muestra qué ciclos leyó.
 function probarTodo() {
   CacheService.getScriptCache().remove('act_' + CONFIG_APP.pestana);
+  if (!revisarPermisos()) return;
   try {
     const libro = libroPermanente_();
     asegurarHojasWeb_(libro);
@@ -825,10 +849,36 @@ function probarTodo() {
   Logger.log('Listo. Si todo tiene ✓, implementa una Nueva versión.');
 }
 
+// Revisa uno por uno los libros que necesita el motor y dice cuál no se puede abrir (y con qué cuenta).
+function revisarPermisos() {
+  const yo = Session.getEffectiveUser().getEmail() || '(cuenta desconocida)';
+  Logger.log('Cuenta que ejecuta este Apps Script: ' + yo);
+  const prueba = (nombre, id) => {
+    try { const l = SpreadsheetApp.openById(id); Logger.log('✓ ' + nombre + ': "' + l.getName() + '"'); return true; }
+    catch (e) { Logger.log('✗ ' + nombre + ' (ID ' + id + '): ' + yo + ' no tiene acceso. Pide que lo compartan como Editor con ' + yo + '.'); return false; }
+  };
+  if (!prueba('CONFIGURACIÓN APP', idDe_(CONFIG_APP.id))) return false;
+  let ok = true, datos;
+  try { datos = libroConfig_(); } catch (e) { Logger.log('✗ ' + e.message); return false; }
+  let idPerm = '';
+  for (let r = 0; r < Math.min(datos.length, 5) && !idPerm; r++) for (let c = 0; c < datos[r].length; c++)
+    if (norm_(datos[r][c]).indexOf('libro permanente') === 0) { for (let k = c + 1; k < datos[r].length && !idPerm; k++) idPerm = idDe_(datos[r][k]); }
+  ok = (idPerm ? prueba('Libro Permanente', idPerm) : (Logger.log('✗ No encontré el ID del Libro Permanente en la pestaña ' + CONFIG_APP.pestana), false)) && ok;
+  const activos = ciclos_().filter(x => !x.espera && x.activo);
+  if (activos.length) ok = prueba('Libro del ciclo activo ' + activos[activos.length - 1].ciclo, activos[activos.length - 1].id) && ok;
+  ciclos_().filter(x => x.espera && x.activo).forEach(x => { ok = prueba('Lista de espera', x.id) && ok; });
+  if (!ok) Logger.log('Corrige los ✗ (compartir como Editor) y vuelve a ejecutar probarTodo.');
+  return ok;
+}
+
 // 2) limpiarCache: para que la página tome YA un cambio hecho directamente en las hojas.
 function limpiarCache() {
   const cache = CacheService.getScriptCache(), base = 'idx_' + CONFIG_APP.pestana;
   const n = Number(cache.get(base + '_n') || 0);
   cache.removeAll([base + '_n', 'cfg_' + CONFIG_APP.pestana, 'act_' + CONFIG_APP.pestana, 'usr_' + CONFIG_APP.pestana].concat(Array.from({ length: n }, (_, i) => base + '_' + i)));
+  try {
+    const g = libroPermanente_().getSheetByName(T_GENERAL).getDataRange().getValues().find(r => norm_(r[0]).indexOf('carpeta de fotos') === 0);
+    if (g && idDe_(g[1])) cache.remove('fot_' + CONFIG_APP.pestana + '_' + idDe_(g[1]));
+  } catch (e) {}
   Logger.log('Memoria borrada.');
 }

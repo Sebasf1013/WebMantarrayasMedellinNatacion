@@ -326,3 +326,16 @@ select:disabled{background:var(--bg2);color:var(--muted);cursor:not-allowed}
 .fotos-big img{max-width:100%;max-height:70vh;border-radius:12px;display:block;margin:0 auto 10px}
 .fotos-acc{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
 .verif-acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+
+/* Horarios: arrastrar y menú */
+.adm-t td.drag{cursor:grab;color:#8a94a8;font-size:1.1rem;text-align:center;user-select:none;width:22px}
+.adm-t td.drag:active{cursor:grabbing}
+.adm-t tr.moviendo td{opacity:.45;background:var(--ice)}
+.adm-t tr.flash td{background:#fff6d6;transition:background .4s}
+.fila-menu{border:0;background:none;font-size:1.3rem;line-height:1;color:#5a6785;cursor:pointer;padding:2px 8px;border-radius:6px}
+.fila-menu:hover{background:#eef2fb}
+#adm-tab{position:relative}
+.ctx-menu{position:absolute;z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(10,20,50,.2);padding:6px;min-width:180px;display:flex;flex-direction:column}
+.ctx-menu button{border:0;background:none;text-align:left;padding:8px 12px;border-radius:7px;font:inherit;font-weight:700;color:var(--navy);cursor:pointer}
+.ctx-menu button:hover{background:var(--ice)}
+.ctx-menu button.rojo{color:var(--red)}

@@ -14,7 +14,7 @@ window.MANTARRAYAS = {
   sedes: {
     aranjuez: {
       nombre: "Sede Aranjuez",
-      lugar: "Piscinas de la I. E. Francisco Luis Hernández Betancur",
+      lugar: "Piscinas de la I. E. Francisco Luis Hernández",
       ciudad: "Aranjuez, Medellín",
       mapa: "https://maps.google.com/?q=6.279819,-75.558853",
       whatsapp: "573332904174",

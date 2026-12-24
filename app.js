@@ -24,7 +24,7 @@
   /* =================== configuración desde el Libro Permanente =================== */
   function aplicarConfig(k, cfg) {
     CFG[k] = cfg; conteos[k] = cfg.conteo || {};
-    renderSedes(); renderCostos(); renderTraer(); renderEspera();
+    renderSedes(); renderCostos(); renderTraer(); renderEspera(); renderHero();
     if (typeof cards === "function" && sedeKey() === k) { cards().forEach(fillNivel); fillPago(); }
   }
   async function cargarConfig(k) {
@@ -78,13 +78,11 @@
       const abierto = conHorarios.has(k);
       return `<article class="sede"><div class="sede-head"><h3>${esc(s.nombre)}</h3><p>${esc(s.lugar)} · ${esc(s.ciudad)}</p></div>
         <div class="sede-body"><div class="sede-ver">
-          <button type="button" class="btn btn-blue btn-sm ver-horarios" data-k="${k}" aria-expanded="${abierto}">🕒 ${abierto ? "Ocultar horarios y niveles" : "Ver horarios y niveles"}</button>
-          ${fechas ? `<button type="button" class="btn btn-ghost btn-sm ver-fechas" data-k="${k}">📅 Ver fechas</button>` : ""}
-          ${fotos ? `<button type="button" class="btn btn-ghost btn-sm ver-fotos" data-k="${k}">📷 Ver fotos</button>` : ""}
-          <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">📍 Ver en el mapa</a></div>
-        <div class="sede-horarios" data-k="${k}"${abierto ? "" : " hidden"}>${lista}</div><div class="sede-btns">
-          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(s.whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${s.nombre}.`)}">WhatsApp ${esc(s.whatsappTexto)}</a>
-</div></div></article>`;
+          <button type="button" class="btn btn-ghost btn-sm ver-horarios" data-k="${k}" aria-expanded="${abierto}">🕒 ${abierto ? "Ocultar horarios y niveles" : "Ver horarios y niveles"}</button>
+          ${fechas ? `<button type="button" class="btn btn-ghost btn-sm ver-fechas" data-k="${k}">📅 Ver fechas de inicio de clases</button>` : ""}
+          <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">📍 Ver en el mapa</a>
+          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(s.whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${s.nombre}.`)}">WhatsApp ${esc(s.whatsappTexto)}</a></div>
+        <div class="sede-horarios" data-k="${k}"${abierto ? "" : " hidden"}>${lista}</div></div></article>`;
     }).join("");
   }
 
@@ -142,31 +140,36 @@
     pinta(); $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
   }
   $("#sedes-list").addEventListener("click", e => {
-    const b = e.target.closest(".ver-fechas, .ver-fotos, .ver-horarios"); if (!b) return;
+    const b = e.target.closest(".ver-fechas, .ver-horarios"); if (!b) return;
     if (b.classList.contains("ver-fechas")) abrirFechas(b.dataset.k);
-    else if (b.classList.contains("ver-fotos")) abrirFotos(b.dataset.k);
     else {
       const box = b.closest(".sede").querySelector(".sede-horarios"), abrir = box.hidden;
       box.hidden = !abrir; b.textContent = "🕒 " + (abrir ? "Ocultar horarios y niveles" : "Ver horarios y niveles"); b.setAttribute("aria-expanded", abrir);
     }
   });
-  // Fotos: imágenes al azar de la carpeta de Drive de la sede
-  const fotoUrl = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
-  function abrirFotos(k) {
-    const ids = (CFG[k] && CFG[k].fotos) || []; if (!ids.length) return;
-    const pinta = () => {
-      const sel = ids.slice().sort(() => Math.random() - .5).slice(0, 9);
-      $("#cal-title").textContent = "Fotos · " + C.sedes[k].nombre;
-      $("#cal-body").innerHTML = `<div class="fotos-grid">${sel.map(id => `<button type="button" class="foto" data-id="${esc(id)}"><img loading="lazy" src="${fotoUrl(id, 600)}" alt="Foto de la ${esc(C.sedes[k].nombre)}" onerror="this.closest('.foto').remove()"></button>`).join("")}</div>
-        <div class="fotos-big" hidden><img alt=""><button type="button" class="btn btn-ghost btn-sm fotos-volver">‹ Volver a las fotos</button></div>
-        <div class="fotos-acc">${ids.length > 9 ? `<button type="button" class="btn btn-ghost btn-sm fotos-otras">🔀 Ver otras fotos</button>` : ""}${C.instagram ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(C.instagram)}">Más en Instagram</a>` : ""}</div>`;
-      const big = $("#cal-body .fotos-big");
-      $$("#cal-body .foto").forEach(f => f.addEventListener("click", () => { big.querySelector("img").src = fotoUrl(f.dataset.id, 1600); big.hidden = false; $("#cal-body .fotos-grid").hidden = true; }));
-      big.querySelector(".fotos-volver").addEventListener("click", () => { big.hidden = true; $("#cal-body .fotos-grid").hidden = false; });
-      const o = $("#cal-body .fotos-otras"); if (o) o.addEventListener("click", pinta);
-    };
-    pinta(); $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
+  // Fotos de Drive: se prueba primero el enlace directo de Google y, si falla, la miniatura de Drive
+  const fotoSrcs = (id, w) => [`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`];
+  function cargarFoto(img, id, w, alFallar) {
+    const srcs = fotoSrcs(id, w); let i = 0;
+    img.onerror = () => { i++; if (i < srcs.length) img.src = srcs[i]; else if (alFallar) alFallar(); };
+    img.src = srcs[0];
   }
+  // Galería: se abre al tocar las fotos de la portada; flechas para pasar, y enlace a Instagram
+  function abrirGaleria(desde) {
+    const ids = $$("#hero-media .hero-foto").map(x => x.dataset.id); if (!ids.length) return;
+    let i = Math.max(0, ids.indexOf(desde));
+    $("#cal-title").textContent = "Fotos de nuestras clases";
+    $("#cal-body").innerHTML = `<div class="galeria"><button type="button" class="gal-btn ant" aria-label="Foto anterior">‹</button><img class="gal-img" alt="Foto de clase"><button type="button" class="gal-btn sig" aria-label="Foto siguiente">›</button></div>
+      <p class="gal-num"></p>${C.instagram ? `<div class="fotos-acc"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(C.instagram)}">📷 Ver más en Instagram</a></div>` : ""}`;
+    const img = $("#cal-body .gal-img");
+    const pinta = () => { cargarFoto(img, ids[i], 1600); $("#cal-body .gal-num").textContent = `${i + 1} / ${ids.length}`; };
+    const mover = d => { i = (i + d + ids.length) % ids.length; pinta(); };
+    $("#cal-body .ant").addEventListener("click", () => mover(-1)); $("#cal-body .sig").addEventListener("click", () => mover(1));
+    let x0 = null; img.addEventListener("touchstart", e => x0 = e.touches[0].clientX, { passive: true });
+    img.addEventListener("touchend", e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) mover(dx < 0 ? 1 : -1); x0 = null; });
+    A.galeria = mover; pinta(); $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
+  }
+  document.addEventListener("keydown", e => { if ($("#cal-modal").hidden || !$("#cal-body .galeria")) return; if (e.key === "ArrowRight") A.galeria(1); if (e.key === "ArrowLeft") A.galeria(-1); });
   const cerrarCal = () => { $("#cal-modal").hidden = true; document.body.style.overflow = ""; };
   $("#cal-close").addEventListener("click", cerrarCal);
   $("#cal-modal").addEventListener("click", e => { if (e.target.id === "cal-modal") cerrarCal(); });
@@ -225,6 +228,25 @@
     [/bloqueador|protector/, '<rect x="22" y="14" width="20" height="40" rx="6"/><rect x="27" y="6" width="10" height="9" rx="2"/>']
   ];
   const icono = t => { const n = t.toLowerCase(); const f = ICONOS.find(([re]) => re.test(n)); return `<svg viewBox="0 0 64 64" aria-hidden="true" fill="currentColor">${f ? f[1] : '<path d="M14 33l12 12 24-26" stroke="currentColor" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'}</svg>`; };
+  /* portada: fotos de las sedes al azar en el recuadro del logo */
+  let heroFotos = [], heroTimer = null;
+  function renderHero() {
+    const ids = [...new Set(sedeKeys.flatMap(k => (CFG[k] && CFG[k].fotos) || []))];
+    const box = $("#hero-media"); if (!box || !ids.length || ids.join() === heroFotos.join()) return;
+    heroFotos = ids; clearInterval(heroTimer);
+    const orden = ids.slice().sort(() => Math.random() - .5).slice(0, 12);
+    box.querySelectorAll(".hero-foto").forEach(x => x.remove());
+    orden.forEach(id => {
+      const img = new Image(); img.className = "hero-foto"; img.alt = ""; img.decoding = "async"; img.dataset.id = id;
+      cargarFoto(img, id, 900, () => img.remove());
+      box.insertBefore(img, box.querySelector(".hero-sello"));
+    });
+    let i = 0;
+    const mostrar = () => { const fs = $$(".hero-foto", box); if (!fs.length) { box.classList.remove("con-fotos"); return; } box.classList.add("con-fotos"); fs.forEach((f, k) => f.classList.toggle("on", k === i % fs.length)); i++; };
+    setTimeout(mostrar, 900); heroTimer = setInterval(mostrar, 4500);
+  }
+  $("#hero-media").addEventListener("click", () => { const on = $("#hero-media .hero-foto.on"); if (on) abrirGaleria(on.dataset.id); });
+
   function renderTraer() {
     const k = CFG[principal] ? principal : sedeKeys.find(x => CFG[x]);
     const items = (k && CFG[k].implementos && CFG[k].implementos.length) ? CFG[k].implementos : ["Traje de baño de licra", "Gorro de natación", "Chanclas", "Gafas (opcional)"];
@@ -266,18 +288,21 @@
           <label class="choice"><input type="radio" name="${n("tipo")}" value="este_anio"><span>No, ya entrenó este año<small>Viene de un nivel de este año</small></span></label>
         </div></div>
       <div class="grid2">
-        <div class="field"><label>Nombres *</label><input name="${n("nombres")}" required autocomplete="off"></div>
-        <div class="field"><label>Apellidos *</label><input name="${n("apellidos")}" required autocomplete="off"></div>
-        <div class="field"><label>Tipo de documento *</label><select name="${n("tipoDoc")}" required><option value="">Selecciona…</option><option>Registro civil</option><option>Tarjeta de identidad</option><option>Cédula</option><option>Cédula de extranjería o PPT</option><option>Pasaporte</option></select></div>
+        <div class="field"><label>Tipo de documento *</label><select name="${n("tipoDoc")}" required><option value="">Selecciona…</option>${TIPOS_DOC.map(o => `<option>${o}</option>`).join("")}</select></div>
         <div class="field"><label>Número de documento *</label><input name="${n("documento")}" inputmode="numeric" required></div>
         <div class="field"><label>Fecha de nacimiento *</label><input name="${n("nacimiento")}" type="date" required><small class="hint edad"></small></div>
-        <div class="field"><label>Género *</label><select name="${n("genero")}" required><option value="">Selecciona…</option><option>Femenino</option><option>Masculino</option><option>Otro / Prefiero no decir</option></select></div>
       </div>
       <div class="verif" hidden>
-        <p class="verif-txt">Como ya estuvo en el club, buscamos el nivel que le corresponde según su última evaluación.</p>
-        <div class="verif-btns"><button type="button" class="btn btn-blue btn-sm buscar" data-modo="documento">Buscar su nivel</button></div>
+        <p class="verif-txt">Como ya estuvo en el club, búscalo con su documento y fecha de nacimiento: llenamos sus datos y su nivel.</p>
+        <div class="verif-btns"><button type="button" class="btn btn-blue btn-sm buscar">Buscar alumno</button></div>
         <div class="field verif-tel" hidden><label>WhatsApp del acudiente con el que se inscribió antes</label><input name="${n("telver")}" type="tel" inputmode="numeric" placeholder="300 000 0000"><small class="hint">Algunos registros antiguos no tienen fecha de nacimiento: en ese caso verificamos con este número.</small></div>
-        <p class="verif-res" role="status"></p>
+        <div class="verif-res" role="status"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label>Nombres *</label><input name="${n("nombres")}" required autocomplete="off"></div>
+        <div class="field"><label>Apellidos *</label><input name="${n("apellidos")}" required autocomplete="off"></div>
+        <div class="field"><label>Género *</label><select name="${n("genero")}" required><option value="">Selecciona…</option><option>Femenino</option><option>Masculino</option><option>Otro / Prefiero no decir</option></select></div>
+        <div class="field"><label>Barrio donde vive *</label><input name="${n("barrio")}" required></div>
       </div>
       <div class="grid2">
         <div class="field"><label>Nivel a matricular *</label><select name="${n("nivel")}" required></select></div>
@@ -297,7 +322,8 @@
       <p class="note-ok docs-nota" hidden></p>
     </article>`;
   }
-  const EPS_LISTA = ["Sura", "Savia Salud", "Salud Total", "Nueva EPS", "Coosalud", "Sanitas", "Policía Nacional", "Sanidad Militar", "Magisterio (Fomag)", "Sisbén (sin EPS)"];
+  const TIPOS_DOC = ["Registro civil", "Tarjeta de identidad", "Cédula", "Cédula de extranjería o PPT", "Pasaporte"];
+  const EPS_LISTA = ["Sura", "Savia Salud", "Salud Total", "Nueva EPS", "Coosalud", "Sanitas", "Policía Nacional", "Sisbén"];
   function cards() { return $$(".alumno", box); }
   const fieldOf = (card, f) => card.querySelector(`[name="a${card.dataset.id}_${f}"]`);
   function valOf(card, f) {
@@ -307,7 +333,7 @@
     return (fieldOf(card, f)?.value || "").trim();
   }
   const esAntiguo = c => ["volvio", "este_anio"].includes(valOf(c, "tipo"));
-  const requiereVerificar = c => esAntiguo(c) && !!urlDe(sedeKey());
+  const requiereVerificar = c => esAntiguo(c) && !!urlDe(sedeKey()) && c.dataset.manual !== "1";
   function edadDe(v) {
     if (!v) return null;
     const b = new Date(v + "T00:00:00"), t = new Date();
@@ -335,8 +361,11 @@
       if (e == null) return { lista: [], ph: "Primero escribe la fecha de nacimiento" };
       ok = porEdad(e);
       if (!ok.length) return { lista: [], ph: "Menores de 4 años: escríbenos" };
+    } else if (esAntiguo(card) && card.dataset.manual === "1") {
+      if (e == null) return { lista: [], ph: "Primero escribe la fecha de nacimiento" };
+      ok = e < 18 ? NIVELES.filter(n => !/^Adultos|adultos|Hidro/.test(n)) : NIVELES.filter(n => /^Adultos|adultos|Hidro/.test(n));
     } else if (requiereVerificar(card)) {
-      if (card.dataset.ver !== "ok") return { lista: [], ph: "Primero busca su nivel ↑" };
+      if (card.dataset.ver !== "ok") return { lista: [], ph: "Primero busca al alumno ↑" };
       ok = JSON.parse(card.dataset.niveles || "[]");
       if (e != null && e >= 18) ok = ok.concat("Hidroaeróbicos");
     } else ok = NIVELES;
@@ -413,49 +442,82 @@
     fillNivel(card);
   }
   function resetVerif(card) {
-    if (!card.dataset.ver) return;
-    ["ver", "niveles", "tieneDoc", "epsVigente"].forEach(x => delete card.dataset[x]);
+    if (!card.dataset.ver && !card.dataset.manual) return;
+    ["ver", "niveles", "tieneDoc", "epsVigente", "manual"].forEach(x => delete card.dataset[x]);
     const res = card.querySelector(".verif-res"); res.textContent = ""; res.className = "verif-res";
     fillNivel(card);
   }
 
   // Búsqueda de un alumno antiguo: 1) documento · 2) si no aparece, pide revisarlo · 3) si sigue sin aparecer,
   // busca por nombre y apellidos y luego por fecha de nacimiento · 4) si no lo encuentra, ofrece inscribirlo como nuevo.
+  // Pasa los datos de la inscripción anterior al formulario (solo llena lo que esté vacío; todo se puede cambiar)
+  const normT = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let acudientePrevio = null;
+  function opcionDe(lista, v, reglas) { const t = normT(v); const r = reglas.find(([k]) => t.includes(k)); return r ? r[1] : lista.find(o => normT(o) === t) || ""; }
+  function llenarDatos(card, x) {
+    const pon = (f, v) => { const el = fieldOf(card, f); if (el && v && !el.value) el.value = v; };
+    const tit = v => { v = String(v || "").trim(); return v && (v === v.toLowerCase() || v === v.toUpperCase() || /\s[a-záéíóúñ]/.test(v)) ? v.toLowerCase().replace(/(^|[\s-])([a-záéíóúñü])/g, (m, a, b) => a + b.toUpperCase()) : v; };
+    pon("nombres", tit(x.nombres)); pon("apellidos", tit(x.apellidos)); pon("barrio", tit(x.barrio));
+    pon("tipoDoc", opcionDe(TIPOS_DOC, x.tipoDoc, [["registro", "Registro civil"], ["tarjeta", "Tarjeta de identidad"], ["extranj", "Cédula de extranjería o PPT"], ["ppt", "Cédula de extranjería o PPT"], ["pasaporte", "Pasaporte"], ["cedula", "Cédula"], ["ciudadan", "Cédula"]]));
+    pon("genero", opcionDe([], x.genero, [["fem", "Femenino"], ["masc", "Masculino"], ["otro", "Otro / Prefiero no decir"]]));
+    const eps = fieldOf(card, "eps");
+    if (eps && x.eps && !eps.value) {
+      const o = opcionDe(EPS_LISTA, x.eps, [["sura", "Sura"], ["savia", "Savia Salud"], ["sabia", "Savia Salud"], ["salud total", "Salud Total"], ["nueva", "Nueva EPS"], ["coosalud", "Coosalud"], ["sanitas", "Sanitas"], ["polic", "Policía Nacional"], ["militar", "Sanidad Militar"], ["fomag", "Magisterio (Fomag)"], ["magisterio", "Magisterio (Fomag)"], ["sisben", "Sisbén (sin EPS)"]]);
+      if (o) eps.value = o; else if (!/^ningun/.test(normT(x.eps))) { eps.value = "Otro"; const t = fieldOf(card, "eps_otro"); t.value = x.eps; t.hidden = false; }
+    }
+    if (!acudientePrevio && (x.acudiente || x.whatsapp || x.correo)) acudientePrevio = x;
+  }
+  function aplicarAlumno(card, al) {
+    const res = card.querySelector(".verif-res");
+    Object.assign(card.dataset, { ver: "ok", niveles: JSON.stringify(al.niveles), tieneDoc: al.tieneDoc ? "1" : "0", epsVigente: al.epsVigente ? "1" : "0" });
+    delete card.dataset.manual;
+    llenarDatos(card, al.datos || {});
+    const nom = ((al.datos && al.datos.nombres) || "").split(" ")[0];
+    res.className = "verif-res bien";
+    const hayDatos = al.datos && Object.values(al.datos).some(Boolean);
+    res.innerHTML = (hayDatos ? `✓ ${nom ? "Encontramos a " + esc(nom) + ". " : ""}Llenamos sus datos de la inscripción anterior: revísalos abajo y cámbialos si algo cambió.<br>` : "✓ Encontramos su registro. Completa abajo sus datos.<br>")
+      + (al.niveles.length === 1 ? `Nivel que le corresponde: <b>${esc(al.niveles[0])}</b>. Elige el horario.` : `Aún no tenemos registrada su evaluación final. Puede seguir en <b>${esc(al.niveles[0])}</b>, o pasar a <b>${esc(al.niveles[1])}</b> si el profesor le dijo que pasaba al siguiente nivel.`);
+    fillNivel(card); saveDraft();
+    if (fieldOf(card, "nivel").disabled) { res.innerHTML += " Ese nivel no tiene horarios abiertos en esta sede; escríbenos por WhatsApp."; res.className = "verif-res mal"; }
+  }
+  // Búsqueda: 1) documento + fecha de nacimiento · 2) si no aparece, pide revisarlo · 3) nombre y apellidos, luego fecha + un nombre
+  // · 4) si no lo encuentra: "Es nuevo", "Llenar a mano" o WhatsApp. Si hay varios alumnos verificados, se elige cuál es.
   async function buscarNivel(card) {
     const res = card.querySelector(".verif-res"), url = urlDe(sedeKey()), k = sedeKey();
     const doc = valOf(card, "documento"), nac = valOf(card, "nacimiento"), tel = (valOf(card, "telver") || form.whatsapp.value).replace(/\D/g, "");
     res.className = "verif-res";
     const mal = t => { res.textContent = t; res.classList.add("mal"); };
-    if (!nac) return mal("Escribe primero la fecha de nacimiento del alumno.");
     if (!doc) return mal("Escribe primero el número de documento.");
+    if (!nac) return mal("Escribe la fecha de nacimiento del alumno: con ella confirmamos que es él o ella.");
     const q = async modo => {
       const p = new URLSearchParams({ accion: "buscar", modo, documento: doc, nacimiento: nac, whatsapp: tel, nombres: valOf(card, "nombres"), apellidos: valOf(card, "apellidos") });
       const j = await (await fetch(`${url}?${p}`)).json(); if (!j.ok) throw new Error(j.error); return j;
     };
+    const manualBtn = `<button type="button" class="btn btn-ghost btn-sm llenar-manual">Llenar los datos a mano</button>`;
+    const waBtn = `<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, `Hola, vengo de la página web. Estoy inscribiendo a un alumno (documento ${doc}) en la ${C.sedes[k].nombre}, ya estuvo en el club pero no aparece su registro.`)}">Escribir por WhatsApp</a>`;
     res.textContent = "Buscando…";
     try {
       let j = await q("documento");
       if (!j.encontrado) {
         const n = Number(card.dataset.intentos || 0) + 1; card.dataset.intentos = n;
-        if (n === 1) return mal("No encontramos ese número de documento. Revisa que esté bien escrito, corrígelo si hace falta y toca «Buscar su nivel» otra vez.");
-        if (!valOf(card, "nombres") || !valOf(card, "apellidos")) return mal("Tampoco aparece con ese número. Escribe arriba sus nombres y apellidos (como se inscribió antes) y toca «Buscar su nivel» otra vez: lo buscaremos por nombre y por fecha de nacimiento.");
+        if (n === 1) return mal("No encontramos ese número de documento. Revisa que esté bien escrito, corrígelo si hace falta y toca «Buscar alumno» otra vez.");
+        if (!valOf(card, "nombres") || !valOf(card, "apellidos")) { res.className = "verif-res mal"; res.innerHTML = `Tampoco aparece con ese número. Escribe abajo sus nombres y apellidos (como se inscribió antes) y toca «Buscar alumno» otra vez: lo buscaremos por nombre y por fecha de nacimiento.<span class="verif-acciones">${manualBtn}</span>`; return; }
         res.textContent = "No aparece con ese documento. Buscando por nombre y apellidos…";
         j = await q("nombre");
         if (!j.encontrado) { res.textContent = "Buscando por fecha de nacimiento…"; j = await q("nacimiento"); }
         if (!j.encontrado) {
-          res.classList.add("mal");
-          res.innerHTML = `No encontramos registros anteriores de este alumno. Si es la primera vez que entrena con nosotros, márcalo como nuevo; si ya estuvo, escríbenos y te ayudamos.
-            <span class="verif-acciones"><button type="button" class="btn btn-ghost btn-sm marcar-nuevo">Es nuevo en el club</button>
-            <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, `Hola, vengo de la página web. Estoy inscribiendo a ${valOf(card, "nombres")} ${valOf(card, "apellidos")} (documento ${doc}) en la ${C.sedes[k].nombre}, ya estuvo en el club pero no aparece su registro.`)}">Escribir por WhatsApp</a></span>`;
+          res.className = "verif-res mal";
+          res.innerHTML = `No encontramos registros anteriores de este alumno. Si es la primera vez que entrena con nosotros, márcalo como nuevo; si ya estuvo, llena sus datos a mano o escríbenos y te ayudamos.
+            <span class="verif-acciones"><button type="button" class="btn btn-ghost btn-sm marcar-nuevo">Es nuevo en el club</button>${manualBtn}${waBtn}</span>`;
           return;
         }
       }
-      if (!j.verificado) { card.querySelector(".verif-tel").hidden = false; return mal("Encontramos el registro, pero la fecha de nacimiento no coincide con la que tenemos. Revísala, o escribe abajo el WhatsApp del acudiente con el que se inscribió antes y busca de nuevo."); }
-      Object.assign(card.dataset, { ver: "ok", niveles: JSON.stringify(j.niveles), tieneDoc: j.tieneDoc ? "1" : "0", epsVigente: j.epsVigente ? "1" : "0" });
-      res.classList.add("bien");
-      res.textContent = j.niveles.length === 1 ? `✓ Nivel que le corresponde: ${j.niveles[0]}.` : `✓ Aún no tenemos registrada su evaluación final. Puede seguir en ${j.niveles[0]}, o pasar a ${j.niveles[1]} si el profesor le dijo que pasaba al siguiente nivel.`;
-      fillNivel(card);
-      if (fieldOf(card, "nivel").disabled) { res.textContent += " Ese nivel no tiene horarios abiertos en esta sede; escríbenos por WhatsApp."; res.className = "verif-res mal"; }
+      if (!j.verificado) { card.querySelector(".verif-tel").hidden = false; res.className = "verif-res mal"; res.innerHTML = `Encontramos el registro, pero la fecha de nacimiento no coincide con la que tenemos. Revísala, o escribe arriba el WhatsApp del acudiente con el que se inscribió antes y busca de nuevo.<span class="verif-acciones">${manualBtn}${waBtn}</span>`; return; }
+      const als = j.alumnos || [j];
+      if (als.length === 1) return aplicarAlumno(card, als[0]);
+      card._candidatos = als;
+      res.className = "verif-res";
+      res.innerHTML = `Encontramos varios alumnos con esos datos. ¿Cuál es?<span class="verif-acciones">${als.map((a, i) => `<button type="button" class="btn btn-ghost btn-sm elegir" data-i="${i}">${esc(((a.datos && a.datos.nombres) || "Alumno") + " " + ((a.datos && a.datos.apellidos) || ""))} · ${esc(a.niveles[0])}</button>`).join("")}${manualBtn}</span>`;
     } catch (e) { console.error(e); mal("No pudimos consultar en este momento. Intenta de nuevo o escríbenos por WhatsApp."); }
   }
 
@@ -489,7 +551,7 @@
     if (name.endsWith("_tipo")) {
       resetVerif(card); toggleTipo(card);
       const fu = form.elements.fuente, alguno = cards().some(esAntiguo);
-      if (alguno && !fu.value) fu.value = "Ya estaba en el club"; else if (!alguno && fu.value === "Ya estaba en el club") fu.value = "";
+      if (alguno) fu.value = "Ya estaba en el club"; else if (fu.value === "Ya estaba en el club") fu.value = "";
     }
     if (e.target.dataset.otro) { const t = fieldOf(card, name.replace(/^a\d+_/, "") + "_otro"); if (t) { t.hidden = e.target.value !== "Otro"; if (!t.hidden) t.focus(); } }
     if (name.endsWith("_nacimiento")) { const ed = edadDe(e.target.value); card.querySelector(".edad").textContent = ed != null && ed >= 0 ? ed + " años" : ""; fillNivel(card); }
@@ -497,11 +559,18 @@
   });
   box.addEventListener("input", e => {
     const card = e.target.closest(".alumno"); if (!card) return;
-    if (/_(documento|nacimiento|nombres|apellidos)$/.test(e.target.name || "")) resetVerif(card);
+    if (/_(documento|nacimiento)$/.test(e.target.name || "")) resetVerif(card);
   });
   box.addEventListener("click", e => {
     const card = e.target.closest(".alumno"); if (!card) return;
     if (e.target.classList.contains("buscar")) { buscarNivel(card); return; }
+    if (e.target.classList.contains("elegir")) { aplicarAlumno(card, card._candidatos[+e.target.dataset.i]); return; }
+    if (e.target.classList.contains("llenar-manual")) {
+      ["ver", "niveles", "tieneDoc", "epsVigente"].forEach(x => delete card.dataset[x]); card.dataset.manual = "1";
+      const res = card.querySelector(".verif-res"); res.className = "verif-res";
+      res.textContent = "Llena los datos a mano y elige el nivel que te indicó el profesor. Si tienes dudas, escríbenos por WhatsApp.";
+      fillNivel(card); saveDraft(); return;
+    }
     if (e.target.classList.contains("marcar-nuevo")) {
       const r = card.querySelector(`input[name="a${card.dataset.id}_tipo"][value="nuevo"]`); r.checked = true;
       r.dispatchEvent(new Event("change", { bubbles: true })); return;
@@ -541,6 +610,17 @@
     r.readAsDataURL(f);
   });
 
+  /* términos: hay que bajar hasta el final del texto para poder aceptar */
+  const termsBox = $(".terms"), termsChecks = $$('input[name="terminos"], input[name="datos"]');
+  function revisarTerminos() {
+    const leido = termsBox.scrollTop + termsBox.clientHeight >= termsBox.scrollHeight - 12;
+    if (leido) termsBox.dataset.leido = "1";
+    const ok = termsBox.dataset.leido === "1";
+    termsChecks.forEach(c => { c.disabled = !ok; c.closest(".check").classList.toggle("bloq", !ok); });
+    $("#terms-aviso").hidden = ok;
+  }
+  termsBox.addEventListener("scroll", revisarTerminos);
+
   /* pasos */
   function renderSteps() {
     $("#steps").innerHTML = STEPS.map(([t, s], i) => `<div class="step ${i === cur ? "active" : i <= maxReached ? "ok" : ""}" data-i="${i}"><span class="n">${i < cur ? "✓" : i + 1}</span><span><b>${t}</b><small>${i === cur ? "En curso" : i < cur ? "Listo" : s}</small></span></div>`).join("");
@@ -554,7 +634,12 @@
   }
   function go(i, scroll = true) {
     sets.forEach((f, k) => f.hidden = k !== i); cur = i; maxReached = Math.max(maxReached, i);
-    if (i === 1 && !form.whatsapp.value) { const t = cards().map(c => valOf(c, "telver")).find(Boolean); if (t) form.whatsapp.value = t; }
+    if (i === 1) {
+      const x = acudientePrevio || {}, pon = (n, v) => { if (v && !form.elements[n].value) form.elements[n].value = v; };
+      pon("acudiente", x.acudiente); pon("whatsapp", x.whatsapp || cards().map(c => valOf(c, "telver")).find(Boolean)); pon("correo", /@/.test(x.correo || "") ? x.correo : "");
+      if (cards().some(esAntiguo)) form.elements.fuente.value = "Ya estaba en el club";
+    }
+    if (i === 3) setTimeout(revisarTerminos, 50);
     $("#error").textContent = ""; if (i === 2) fillPago(); if (i === STEPS.length - 1) buildSummary(); renderSteps();
     if (scroll) $("#form").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -563,7 +648,7 @@
     $$(".invalid", fs).forEach(e => e.classList.remove("invalid"));
     if (i === 0) {
       const sv = cards().findIndex(c => requiereVerificar(c) && c.dataset.ver !== "ok");
-      if (sv >= 0) { $("#error").textContent = `Alumno ${sv + 1}: toca "Buscar su nivel" para confirmar el nivel que le corresponde.`; return false; }
+      if (sv >= 0) { $("#error").textContent = `Alumno ${sv + 1}: toca "Buscar alumno" para confirmar el nivel que le corresponde, o elige "Llenar los datos a mano".`; return false; }
     }
     for (const el of $$("input,select", fs)) {
       if (el.closest("[hidden]")) continue;
@@ -582,8 +667,8 @@
   }
 
   /* datos */
-  const CONTACTO = ["acudiente", "whatsapp", "correo", "barrio", "fuente"];
-  const CAMPOS = ["tipo", "telver", "nombres", "apellidos", "tipoDoc", "documento", "nacimiento", "genero", "parentesco", "nivel", "horario", "eps", "salud", "grupo", "comuna"];
+  const CONTACTO = ["acudiente", "whatsapp", "correo", "fuente"];
+  const CAMPOS = ["tipo", "telver", "nombres", "apellidos", "tipoDoc", "documento", "nacimiento", "genero", "barrio", "parentesco", "nivel", "horario", "eps", "salud", "grupo", "comuna"];
   const TIPO_TXT = { nuevo: "Nuevo en el club", volvio: "Estuvo en años anteriores", este_anio: "Ya entrenó este año" };
   function contacto() {
     const d = { sede: sedeKey() };
@@ -599,9 +684,9 @@
       const a = alumnoData(c), e = edadDe(a.nacimiento), p = docsPedidos(c);
       const docs = [p.doc ? (files[`a${c.dataset.id}_f_doc`] ? "✓ documento" : "✗ falta documento") : "documento ya registrado",
         p.eps ? (files[`a${c.dataset.id}_f_eps`] ? "✓ certificado EPS" : "✗ falta certificado EPS") : "EPS vigente registrada"].join(" · ");
-      return `<div class="sum-alumno"><h4>Alumno ${i + 1}: ${esc(a.nombres)} ${esc(a.apellidos)}</h4><p>${esc(a.tipoDoc)} ${esc(a.documento)} · ${e} años · ${esc(a.genero)} · ${TIPO_TXT[a.tipo] || ""}<br><strong>${esc(a.nivel)}</strong> — ${esc(a.horario)}<br>EPS: ${esc(a.eps)}${a.salud ? " · " + esc(a.salud) : ""}${a.grupo ? "<br>Grupo poblacional: " + esc(a.grupo) : ""}${a.comuna ? " · " + esc(a.comuna) : ""}<br><small class="hint">${docs}</small></p></div>`;
+      return `<div class="sum-alumno"><h4>Alumno ${i + 1}: ${esc(a.nombres)} ${esc(a.apellidos)}</h4><p>${esc(a.tipoDoc)} ${esc(a.documento)} · ${e} años · ${esc(a.genero)} · Barrio ${esc(a.barrio)} · ${TIPO_TXT[a.tipo] || ""}<br><strong>${esc(a.nivel)}</strong> — ${esc(a.horario)}<br>EPS: ${esc(a.eps)}${a.salud ? " · " + esc(a.salud) : ""}${a.grupo ? "<br>Grupo poblacional: " + esc(a.grupo) : ""}${a.comuna ? " · " + esc(a.comuna) : ""}<br><small class="hint">${docs}</small></p></div>`;
     }).join("");
-    h += `<dl class="summary"><dt>Acudiente</dt><dd>${esc(d.acudiente)}</dd><dt>WhatsApp</dt><dd>${esc(d.whatsapp)}</dd>${d.correo ? `<dt>Correo</dt><dd>${esc(d.correo)}</dd>` : ""}<dt>Barrio</dt><dd>${esc(d.barrio)}</dd></dl>`;
+    h += `<dl class="summary"><dt>Acudiente</dt><dd>${esc(d.acudiente)}</dd><dt>WhatsApp</dt><dd>${esc(d.whatsapp)}</dd><dt>Correo</dt><dd>${esc(d.correo)}</dd></dl>`;
     h += `<p class="sum-total">Comprobante de pago: ${files.f_pago ? "✓ " + esc(files.f_pago.name) : "✗ falta"}</p>`;
     $("#summary").innerHTML = h;
   }
@@ -625,7 +710,7 @@
     saveDraft();
   });
   form.addEventListener("input", saveDraft); form.addEventListener("change", saveDraft);
-  function reset() { form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set(); addAlumno(); fillPago(); maxReached = 0; }
+  function reset() { delete termsBox.dataset.leido; form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set(); addAlumno(); fillPago(); maxReached = 0; }
   $("#clear").addEventListener("click", () => { try { localStorage.removeItem(DRAFT); } catch (e) {} reset(); go(0); });
   $("#prev").addEventListener("click", () => cur > 0 && go(cur - 1));
   $("#next").addEventListener("click", async () => {
@@ -656,9 +741,11 @@
         conteos[k] = conteos[k] || {}; conteos[k][clave(a.nivel, a.horario)] = (conteos[k][clave(a.nivel, a.horario)] || 0) + 1;
       }
       try { localStorage.removeItem(DRAFT); } catch (e) {}
+      let correoOk = false;
+      if (url) try { const r = await (await fetch(url, { method: "POST", body: JSON.stringify({ accion: "resumen", correo: d.correo, documentos: cs.map(c => valOf(c, "documento")) }) })).json(); correoOk = !!r.ok; } catch (e) {}
       renderSedes();
       const lista = cs.map(c => { const a = alumnoData(c); return `${a.nombres.split(" ")[0]} (${a.nivel}, ${a.horario})`; });
-      $("#done-txt").textContent = `Quedaron inscritos en la ${sede.nombre}: ${lista.join("; ")}.` + (url ? " Revisaremos tu comprobante de pago y documentación, y te escribiremos por WhatsApp para confirmar la inscripción." : " (Modo prueba: no se guardó.)");
+      $("#done-txt").textContent = `Quedaron inscritos en la ${sede.nombre}: ${lista.join("; ")}.` + (url ? (correoOk ? ` Te enviamos el resumen a ${d.correo}.` : "") + " Revisaremos tu comprobante de pago y documentación, y te escribiremos por WhatsApp para confirmar la inscripción." : " (Modo prueba: no se guardó.)");
       const grupo = CFG[k] && CFG[k].grupo;
       $("#done-grupo").href = grupo || wa(sede.whatsapp, MSG);
       $("#done-grupo").textContent = grupo ? "Únete al grupo de WhatsApp" : "Escríbenos por WhatsApp";
@@ -735,7 +822,7 @@
   }
   function admPanel(msg) {
     const d = A.datos, tabs = [["horarios", "Horarios y cupos"], ["costos", "Costos"], ["general", "Pagos y datos generales"], ["calendario", "Calendario"], ["ciclos", "Ciclos"]];
-    admBody.innerHTML = `<div class="adm-head"><div><b>${esc(C.sedes[A.sede].nombre)}</b> · ${esc(A.usuario)} · periodo ${esc(d.periodo)}</div>
+    admBody.innerHTML = `<div class="adm-head"><div><b>${esc(C.sedes[A.sede].nombre)}</b> · ${esc(A.usuario)} · periodo ${esc(d.periodo)}<br><small class="hint">Versión del sistema: ${esc(d.version || "anterior (falta implementar el Code.gs nuevo)")}</small></div>
       <div class="adm-links"><a href="${esc(d.urlLibro)}" target="_blank" rel="noopener">Abrir Libro Permanente</a><a href="${esc(d.urlInscripciones)}" target="_blank" rel="noopener">Ver inscripciones</a><button type="button" class="link" id="adm-salir">Salir</button></div></div>
       <div class="adm-tabs">${tabs.map(([k, t]) => `<button type="button" data-t="${k}" class="${A.tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
       <div id="adm-tab"></div><p class="adm-msg" id="adm-msg">${esc(msg || "")}</p>
@@ -942,15 +1029,19 @@
       await cargarConfig(A.sede);
     } catch (e) { if (A.token) { msgEl.textContent = "No se pudo guardar: " + e.message + (A.tab === "calendario" && /incompletos/i.test(e.message) ? " — el Apps Script de esta sede aún no tiene el Code.gs nuevo (pégalo y haz Nueva versión)." : ""); b.disabled = false; b.textContent = "Guardar cambios"; } }
   }
-  $("#admin-open").addEventListener("click", () => { adm.hidden = false; document.body.style.overflow = "hidden"; if (A.token) admPanel(); else admLogin(); });
+  $("#admin-open").addEventListener("click", () => {
+    adm.hidden = false; document.body.style.overflow = "hidden";
+    if (A.token && $("#adm-tab")) return;          // sigue tal como lo dejaste (no se pierde lo que estabas editando)
+    if (A.token) admPanel(); else admLogin();
+  });
   const cerrarAdm = () => { adm.hidden = true; document.body.style.overflow = ""; };
   $("#admin-close").addEventListener("click", cerrarAdm);
-  adm.addEventListener("click", e => { if (e.target === adm) cerrarAdm(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !adm.hidden) cerrarAdm(); });
+  // Un clic afuera del recuadro ya no cierra el panel: solo se cierra con la ✕ (y al reabrirlo sigue igual)
+  adm.addEventListener("click", e => { if (e.target === adm) { const b = $("#admin .admin-box"); b.classList.remove("sacudir"); void b.offsetWidth; b.classList.add("sacudir"); } });
 
   /* =================== arranque =================== */
   sedeKeys.forEach(k => { try { const c = JSON.parse(localStorage.getItem(LS + k) || "null"); if (c) { CFG[k] = c; conteos[k] = c.conteo || {}; } } catch (e) {} });
-  renderSedes(); renderCostos(); renderTraer(); renderEspera();
+  renderSedes(); renderCostos(); renderTraer(); renderEspera(); renderHero();
   loadDraft(); fillPago(); go(0, false);
   sedeKeys.forEach(cargarConfig);
 })();

@@ -26,6 +26,8 @@ const FUENTES_EXTRA = [
   // { url: 'https://docs.google.com/spreadsheets/d/XXXX/edit', pestana: '' },
 ];
 
+const VERSION = '2026-12-24 · llena datos y fotos';   // para saber qué versión está implementada
+const NOMBRE_CLUB = 'Escuela de Natación Mantarrayas';   // sale como remitente y firma del correo de resumen
 const HOJA = 'Inscripciones';
 const CARPETA = 'Inscripciones Mantarrayas';   // en Drive se crea una carpeta por sede
 const AVISAR_POR_CORREO = true;
@@ -68,10 +70,10 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
     if (p.accion === 'config') { const c = leerConfig_(); c.conteo = contarCupos_(obtenerHoja_(), c.periodo); return json_({ ok: true, config: c }); }
-    if (p.accion === 'buscar') return json_(buscarNivel_(p));
+    if (p.accion === 'buscar') return json_(Object.assign(buscarNivel_(p), { version: VERSION }));
     if (p.accion === 'usuarios') return json_({ ok: true, usuarios: usuariosAdmin_() });
     if (p.accion === 'cupos') return json_({ ok: true, conteo: contarCupos_(obtenerHoja_(), p.periodo || leerConfig_().periodo) });
-    return json_({ ok: true, mensaje: 'Página Mantarrayas — sede ' + CONFIG_APP.pestana + ' activa' });
+    return json_({ ok: true, mensaje: 'Página Mantarrayas — sede ' + CONFIG_APP.pestana + ' activa', version: VERSION });
   } catch (err) { return json_({ ok: false, error: String(err.message || err) }); }
 }
 
@@ -85,6 +87,7 @@ function doPost(e) {
     if (d.accion === 'guardar') return json_(guardar_(d));
     if (d.accion === 'ciclo') return json_(cicloAccion_(d));
     if (d.accion === 'espera') return json_(esperaInscribir_(d));
+    if (d.accion === 'resumen') return json_(enviarResumen_(d));
     return json_(inscribir_(d));
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err) });
@@ -138,7 +141,7 @@ function inscribir_(d) {
   try { enlaceConfirmar_(hoja, d); } catch (e) {}
   try { actualizarOcupacion_(cfg); } catch (e) {}
 
-  if (AVISAR_POR_CORREO) try {
+  if (AVISAR_POR_CORREO && correosAviso_()) try {
     MailApp.sendEmail(correosAviso_(),
       'Nueva inscripción ' + d.sedeNombre + ': ' + d.nombres + ' ' + d.apellidos + ' — ' + d.nivel,
       d.sedeNombre + '\n' + d.nombres + ' ' + d.apellidos + ' (' + d.edad + ' años)\n' + d.nivel + ' · ' + d.horario +
@@ -344,7 +347,7 @@ function fotosSede_(link) {
     const it = DriveApp.getFolderById(id).getFiles();
     while (it.hasNext() && lista.length < 80) { const f = it.next(); if (/^image\//.test(f.getMimeType())) lista.push(f.getId()); }
   } catch (e) { Logger.log('Fotos: no pude abrir la carpeta ' + id + ' — ' + e); }
-  cache.put(key, JSON.stringify(lista), 3600);
+  cache.put(key, JSON.stringify(lista), lista.length ? 3600 : 60);   // si no hubo fotos, se vuelve a intentar al minuto
   return lista;
 }
 
@@ -387,7 +390,7 @@ function adminDatos_(d) {
   const valores = (n, b) => { const sh = (b || libro).getSheetByName(n); return sh ? sh.getDataRange().getDisplayValues() : []; };
   const cfg = leerConfig_();
   return { ok: true, sede: CONFIG_APP.pestana, horarios: valores(T_HORARIOS, libroActivo_()), costos: valores(T_COSTOS), general: valores(T_GENERAL),
-    conteo: contarCupos_(obtenerHoja_(), cfg.periodo), periodo: cfg.periodo, niveles: NIVELES,
+    conteo: contarCupos_(obtenerHoja_(), cfg.periodo), periodo: cfg.periodo, niveles: NIVELES, version: VERSION,
     urlLibro: libro.getUrl(), urlInscripciones: libroActivo_().getUrl(),
     calendario: valores(T_CALENDARIO),
     ciclos: ciclos_().filter(c => !c.espera).map((c, i, l) => ({ ciclo: c.ciclo, id: c.id, activo: c.activo && !l.slice(i + 1).some(x => x.activo), url: 'https://docs.google.com/spreadsheets/d/' + c.id + '/edit' })),
@@ -512,14 +515,49 @@ function compartirLibro_(idLibro) {
 
 /* ============================== AVISOS POR CORREO ============================== */
 // A quién le llega el correo de cada inscripción: el "Correo para avisos" de Web_General (panel → Pagos y datos generales).
-// Si está vacío, a la cuenta dueña de este Apps Script. Nunca se muestra en la página.
+// Si está vacío, no se envía aviso. Nunca se muestra en la página.
 function correosAviso_() {
   try {
     const fila = libroPermanente_().getSheetByName(T_GENERAL).getDataRange().getValues().find(r => norm_(r[0]).indexOf('correo para avisos') === 0);
     const lista = fila ? String(fila[1] || '').split(/[,;\s]+/).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)) : [];
     if (lista.length) return lista.join(',');
   } catch (e) {}
-  return Session.getEffectiveUser().getEmail();
+  return '';   // sin correo configurado no se envía aviso al club
+}
+
+/* ============================== RESUMEN AL ACUDIENTE ============================== */
+// Al terminar, la página pide enviar el resumen. Para que nadie lo use para mandar correos a cualquiera, el resumen se arma
+// SOLO con las filas que se acaban de guardar en Inscripciones (mismo correo, últimos 60 minutos). Lo envía la cuenta dueña del motor.
+function enviarResumen_(d) {
+  const correo = String(d.correo || '').trim().toLowerCase(), docs = (d.documentos || []).map(soloDigitos_).filter(Boolean);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo) || !docs.length) return { ok: false, error: 'Datos incompletos' };
+  const cache = CacheService.getScriptCache(), kc = 'res_' + correo;
+  if (cache.get(kc)) return { ok: true, repetido: true };
+  const hoja = obtenerHoja_(), v = hoja.getDataRange().getValues(), h = v[0].map(x => norm_(x)), col = n => h.indexOf(norm_(n));
+  const limite = Date.now() - 60 * 60 * 1000, filas = [];
+  for (let r = v.length - 1; r >= 1 && r >= v.length - 60; r--) {
+    const f = v[r], fecha = f[col('Fecha')];
+    if (String(f[col('Correo')] || '').trim().toLowerCase() !== correo) continue;
+    if (docs.indexOf(soloDigitos_(f[col('Documento')])) < 0) continue;
+    if (!(fecha instanceof Date) || fecha.getTime() < limite) continue;
+    filas.unshift(f);
+  }
+  if (!filas.length) return { ok: false, error: 'No encontré la inscripción' };
+  const cfg = leerConfig_(), x = filas[0], e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const alumnos = filas.map(f => '<li><b>' + e(f[col('Nombres')]) + ' ' + e(f[col('Apellidos')]) + '</b> — ' + e(f[col('Nivel')]) + ', ' + e(f[col('Horario')]) + '</li>').join('');
+  const html = '<div style="font-family:Arial,sans-serif;color:#13213d;max-width:560px">' +
+    '<h2 style="color:#13307a;margin:0 0 6px">¡Recibimos tu inscripción!</h2>' +
+    '<p>Hola ' + e(String(x[col('Acudiente')] || '').split(' ')[0]) + ', este es el resumen de tu inscripción en la <b>' + e(x[col('Sede')]) + '</b> (periodo ' + e(String(x[col('Periodo')] || '').replace(/^'/, '')) + '):</p>' +
+    '<ul>' + alumnos + '</ul>' +
+    '<p>Revisaremos tu comprobante de pago y la documentación, y te escribiremos por WhatsApp para confirmar la inscripción.</p>' +
+    (cfg.implementos && cfg.implementos.length ? '<p><b>Debes traer a clase:</b> ' + e(cfg.implementos.join(', ')) + '.</p>' : '') +
+    (cfg.grupo ? '<p><a href="' + e(cfg.grupo) + '" style="background:#25a855;color:#fff;padding:10px 16px;border-radius:20px;text-decoration:none;font-weight:bold">Únete al grupo de WhatsApp</a></p>' : '') +
+    '<p style="color:#5a6785;font-size:12px">' + e(NOMBRE_CLUB) + '. Este correo se envió automáticamente desde la página de inscripciones.</p></div>';
+  const op = { to: correo, subject: 'Resumen de tu inscripción · ' + NOMBRE_CLUB + ' · ' + x[col('Sede')], htmlBody: html, name: NOMBRE_CLUB };
+  const aviso = correosAviso_(); if (aviso) op.replyTo = aviso.split(',')[0];
+  MailApp.sendEmail(op);
+  cache.put(kc, '1', 600);
+  return { ok: true };
 }
 
 /* ============================== LISTA DE ESPERA ============================== */
@@ -543,7 +581,7 @@ function esperaInscribir_(d) {
     : h.indexOf('whatsapp') >= 0 ? "'" + tel
     : h.indexOf('sede') >= 0 ? t(d.sedeNombre)
     : ''));
-  if (AVISAR_POR_CORREO) try {
+  if (AVISAR_POR_CORREO && correosAviso_()) try {
     MailApp.sendEmail(correosAviso_(), 'Lista de espera ' + t(d.sedeNombre) + ': ' + t(d.nombre),
       t(d.nombre) + ' (' + edad + ' años) · Inicia de cero: ' + t(d.cero) + '\nAcudiente: ' + t(d.acudiente) + ' · WhatsApp: ' + tel);
   } catch (err) {}
@@ -588,10 +626,12 @@ function buscarNivel_(p) {
   if (r === null) return { ok: true, encontrado: false };
   if (r === false) return { ok: true, encontrado: true, verificado: false };
   const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  return { ok: true, encontrado: true, verificado: true, niveles: r.v, evaluado: r.e, tieneDoc: !!r.dl, epsVigente: !!(r.el && mismoSemestre_(r.ef, hoy)) };
+  // Solo después de verificar (documento + fecha de nacimiento, o WhatsApp) se devuelven sus datos para llenar el formulario
+  const alumnos = r.map(x => ({ niveles: x.v, evaluado: x.e, tieneDoc: !!x.dl, epsVigente: !!(x.el && mismoSemestre_(x.ef, hoy)), datos: x.x || {} }));
+  return Object.assign({ ok: true, encontrado: true, verificado: true, alumnos: alumnos }, alumnos[alumnos.length - 1]);
 }
 
-// null = no existe · false = existe pero no coincide la verificación · objeto = registro verificado
+// null = no existe · false = existe pero no coincide la verificación · lista = registros verificados
 function buscarRegistro_(p) {
   const idx = indice_();
   const doc = soloDigitos_(p.documento), nac = fecha_(p.nacimiento), tel = ultimos10_(p.whatsapp);
@@ -604,15 +644,15 @@ function buscarRegistro_(p) {
     : idx.filter(r => doc && r.d === doc);
   if (!cand.length) return null;
   const ver = cand.filter(r => (r.f && nac && r.f === nac) || (!r.f && tel && r.t.indexOf(tel) >= 0));
-  return ver.length ? ver[ver.length - 1] : false;
+  return ver.length ? ver.slice(-5) : false;
 }
 function registroVerificado_(d) {
-  const q = w => buscarRegistro_({ modo: 'documento', documento: d.documento, nacimiento: d.nacimiento, whatsapp: w });
+  const q = w => { const l = buscarRegistro_({ modo: 'documento', documento: d.documento, nacimiento: d.nacimiento, whatsapp: w }); return l ? l[l.length - 1] : null; };
   return (d.telver && q(d.telver)) || q(d.whatsapp) || null;
 }
 
 function indice_() {
-  const cache = CacheService.getScriptCache(), base = 'idx_' + CONFIG_APP.pestana;
+  const cache = CacheService.getScriptCache(), base = 'idx2_' + CONFIG_APP.pestana;
   const n = Number(cache.get(base + '_n') || 0);
   if (n) {
     const partes = cache.getAll(Array.from({ length: n }, (_, i) => base + '_' + i));
@@ -620,14 +660,16 @@ function indice_() {
   }
   const porDoc = {};
   cargarRegistros_().forEach(r => {
-    const a = porDoc[r.doc] || { d: r.doc, t: [], dl: '', el: '', ef: '' };
+    const clave = r.doc + '|' + r.nac + '|' + (r.nombre.split(' ')[0] || '');   // mismo documento, fecha y primer nombre = mismo alumno (hermanos con el mismo documento quedan aparte)
+    const a = porDoc[clave] || { d: r.doc, t: [], dl: '', el: '', ef: '', x: {} };
+    Object.keys(r.datos).forEach(k => { if (r.datos[k]) a.x[k] = r.datos[k]; });
     a.n = r.nombre || a.n || '';
     a.f = r.nac || a.f || '';
     if (r.tel && a.t.indexOf(r.tel) < 0) a.t.push(r.tel);
     if (r.docLink) a.dl = r.docLink;
     if (r.epsLink) { a.el = r.epsLink; a.ef = r.epsFecha || a.ef; }
     a.v = r.niveles; a.e = r.evaluado;
-    delete porDoc[r.doc]; porDoc[r.doc] = a;
+    delete porDoc[clave]; porDoc[clave] = a;
   });
   const idx = Object.keys(porDoc).map(k => porDoc[k]);
   try {
@@ -720,7 +762,10 @@ function cargarRegistros_() {
       else { niveles = [actual, siguiente_(actual)].filter((x, i, a) => x && a.indexOf(x) === i); evaluado = false; }
       const link = i => { const v = i >= 0 ? String(f[i] || '').trim() : ''; return /^https?:/.test(v) ? v : ''; };
       const epsLink = link(c.archEps);
+      const crudo = i => i >= 0 ? String(f[i] == null ? '' : f[i]).trim().slice(0, 120) : '';
       out.push({
+        datos: { nombres: crudo(c.nom), apellidos: crudo(c.ape), tipoDoc: crudo(c.tipoDoc), genero: crudo(c.genero), eps: crudo(c.eps),
+          barrio: crudo(c.barrio), acudiente: crudo(c.acu), correo: crudo(c.correo), whatsapp: c.tel >= 0 ? ultimos10_(f[c.tel]) : '' },
         doc: doc, nombre: norm_((c.nom >= 0 ? f[c.nom] : '') + ' ' + (c.ape >= 0 ? f[c.ape] : '')),
         nac: c.nac >= 0 ? fecha_(f[c.nac]) : '', tel: c.tel >= 0 ? ultimos10_(f[c.tel]) : '',
         niveles: niveles, evaluado: evaluado, docLink: link(c.archDoc), epsLink: epsLink,
@@ -745,7 +790,13 @@ function columnas_(fila) {
     archDoc: primero(x => x.indexOf('documento') >= 0 && archivo(x)),
     archEps: primero(x => x.indexOf('eps') >= 0 && (archivo(x) || x.indexOf('certificado') >= 0) && x.indexOf('fecha') < 0),
     fechaEps: primero(x => x.indexOf('fecha') >= 0 && x.indexOf('eps') >= 0),
-    fechaFila: primero(x => x === 'fecha' || x.indexOf('marca temporal') >= 0 || x === 'fecha registro')
+    fechaFila: primero(x => x === 'fecha' || x.indexOf('marca temporal') >= 0 || x === 'fecha registro'),
+    tipoDoc: primero(x => x.indexOf('tipo de documento') >= 0),
+    genero: primero(x => x.indexOf('genero') === 0 || x.indexOf('sexo') >= 0),
+    eps: primero(x => x.indexOf('eps') >= 0 && !archivo(x) && x.indexOf('certificado') < 0 && x.indexOf('fecha') < 0 && x.indexOf('detalle') < 0),
+    barrio: primero(x => x.indexOf('barrio') >= 0),
+    acu: primero(x => x.indexOf('acudiente') >= 0 && x.indexOf('parentesco') < 0),
+    correo: primero(x => x.indexOf('correo') >= 0 || x.indexOf('email') >= 0)
   };
 }
 
@@ -855,6 +906,14 @@ function probarTodo() {
     prepararHoja_(obtenerHoja_());
     if (!cicloActivo_().sinActivo) { const nuevos = compartirLibro_(cicloActivo_().id); if (nuevos.length) Logger.log('✓ Libro del ciclo activo compartido con: ' + nuevos.join(', ')); }
     Logger.log('✓ Pestaña Inscripciones lista: listas de Estado y Evaluación (P/R/C) y columna "Confirmar por WhatsApp"');
+    const gF = libro.getSheetByName(T_GENERAL).getDataRange().getValues().find(r => norm_(r[0]).indexOf('carpeta de fotos') === 0);
+    if (!gF || !idDe_(gF[1])) Logger.log('· Fotos: no hay link en "Carpeta de fotos" (Web_General del Libro Permanente)');
+    else {
+      CacheService.getScriptCache().remove('fot_' + CONFIG_APP.pestana + '_' + idDe_(gF[1]));
+      try { DriveApp.getFolderById(idDe_(gF[1])); Logger.log('✓ Fotos: ' + fotosSede_(gF[1]).length + ' imágenes en la carpeta'); }
+      catch (e) { Logger.log('✗ Fotos: ' + Session.getEffectiveUser().getEmail() + ' no puede abrir la carpeta ' + idDe_(gF[1]) + '. Compártela con esa cuenta y como "Cualquier persona con el enlace".'); }
+    }
+    Logger.log('Versión del código: ' + VERSION);
     Logger.log('✓ Periodo ' + cfg.periodo + ' · ' + cfg.horarios.length + ' horarios activos · ' + cfg.costos.length + ' costos');
   } catch (err) { Logger.log('✗ Configuración: ' + err); return; }
   fuentes_().forEach(fu => {
@@ -864,12 +923,14 @@ function probarTodo() {
       const h = t.datos[0], c = t.c, col = i => i >= 0 ? '"' + String(h[i]).trim().slice(0, 40) + '"' : 'NO ENCONTRADA';
       Logger.log('✓ ' + fu.nombre + ' — ' + libro.getName() + ' / ' + t.hoja.getName() + ' — ' + (t.datos.length - 1) + ' filas' +
         '\n   Documento: ' + col(c.doc) + ' | Nivel: ' + col(c.nivel) + ' | Evaluación: ' + col(c.pasa) +
-        '\n   Nacimiento: ' + col(c.nac) + ' | WhatsApp: ' + col(c.tel) + ' | Doc (archivo): ' + col(c.archDoc) + ' | EPS (archivo): ' + col(c.archEps));
+        '\n   Nacimiento: ' + col(c.nac) + ' | WhatsApp: ' + col(c.tel) + ' | Doc (archivo): ' + col(c.archDoc) + ' | EPS (archivo): ' + col(c.archEps) +
+        '\n   Para llenar datos → Nombre: ' + col(c.nom) + ' | Apellidos: ' + col(c.ape) + ' | Barrio: ' + col(c.barrio) + ' | EPS: ' + col(c.eps) + ' | Acudiente: ' + col(c.acu) + ' | Correo: ' + col(c.correo));
     } catch (err) { Logger.log('✗ ' + fu.nombre + ': no pude abrirlo (¿está compartido con esta cuenta?) — ' + err); }
   });
   try {
     limpiarCache();
     const idx = indice_();
+    Logger.log('Con datos para llenar el formulario (nombre guardado): ' + idx.filter(r => r.x && r.x.nombres).length);
     Logger.log('Alumnos distintos: ' + idx.length + ' · con fecha de nacimiento: ' + idx.filter(r => r.f).length + ' · con documento guardado: ' + idx.filter(r => r.dl).length);
   } catch (err) { Logger.log('✗ Lista de alumnos: ' + err + (err.stack ? '\n' + err.stack : '')); }
   Logger.log('Listo. Si todo tiene ✓, implementa una Nueva versión.');
@@ -900,7 +961,7 @@ function revisarPermisos() {
 
 // 2) limpiarCache: para que la página tome YA un cambio hecho directamente en las hojas.
 function limpiarCache() {
-  const cache = CacheService.getScriptCache(), base = 'idx_' + CONFIG_APP.pestana;
+  const cache = CacheService.getScriptCache(), base = 'idx2_' + CONFIG_APP.pestana;
   const n = Number(cache.get(base + '_n') || 0);
   cache.removeAll([base + '_n', 'cfg_' + CONFIG_APP.pestana, 'act_' + CONFIG_APP.pestana, 'usr_' + CONFIG_APP.pestana].concat(Array.from({ length: n }, (_, i) => base + '_' + i)));
   try {

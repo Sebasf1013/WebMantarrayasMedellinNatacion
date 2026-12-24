@@ -462,7 +462,7 @@
     pon("genero", opcionDe([], x.genero, [["fem", "Femenino"], ["masc", "Masculino"], ["otro", "Otro / Prefiero no decir"]]));
     const eps = fieldOf(card, "eps");
     if (eps && x.eps && !eps.value) {
-      const o = opcionDe(EPS_LISTA, x.eps, [["sura", "Sura"], ["savia", "Savia Salud"], ["sabia", "Savia Salud"], ["salud total", "Salud Total"], ["nueva", "Nueva EPS"], ["coosalud", "Coosalud"], ["sanitas", "Sanitas"], ["polic", "Policía Nacional"], ["militar", "Sanidad Militar"], ["fomag", "Magisterio (Fomag)"], ["magisterio", "Magisterio (Fomag)"], ["sisben", "Sisbén (sin EPS)"]]);
+      const o = opcionDe(EPS_LISTA, x.eps, [["sura", "Sura"], ["savia", "Savia Salud"], ["sabia", "Savia Salud"], ["salud total", "Salud Total"], ["nueva", "Nueva EPS"], ["coosalud", "Coosalud"], ["sanitas", "Sanitas"], ["polic", "Policía Nacional"], ["sisben", "Sisbén"]]);
       if (o) eps.value = o; else if (!/^ningun/.test(normT(x.eps))) { eps.value = "Otro"; const t = fieldOf(card, "eps_otro"); t.value = x.eps; t.hidden = false; }
     }
     if (!acudientePrevio && (x.acudiente || x.whatsapp || x.correo)) acudientePrevio = x;
@@ -617,8 +617,10 @@
     if (leido) termsBox.dataset.leido = "1";
     const ok = termsBox.dataset.leido === "1";
     termsChecks.forEach(c => { c.disabled = !ok; c.closest(".check").classList.toggle("bloq", !ok); });
-    $("#terms-aviso").hidden = ok;
+    $("#terms-aviso").hidden = ok; $("#terms-bajar").hidden = ok;
+    termsBox.parentElement.classList.toggle("leido", ok);
   }
+  $("#terms-bajar").addEventListener("click", () => termsBox.scrollBy({ top: termsBox.clientHeight * .8, behavior: "smooth" }));
   termsBox.addEventListener("scroll", revisarTerminos);
 
   /* pasos */
@@ -745,7 +747,7 @@
       if (url) try { const r = await (await fetch(url, { method: "POST", body: JSON.stringify({ accion: "resumen", correo: d.correo, documentos: cs.map(c => valOf(c, "documento")) }) })).json(); correoOk = !!r.ok; } catch (e) {}
       renderSedes();
       const lista = cs.map(c => { const a = alumnoData(c); return `${a.nombres.split(" ")[0]} (${a.nivel}, ${a.horario})`; });
-      $("#done-txt").textContent = `Quedaron inscritos en la ${sede.nombre}: ${lista.join("; ")}.` + (url ? (correoOk ? ` Te enviamos el resumen a ${d.correo}.` : "") + " Revisaremos tu comprobante de pago y documentación, y te escribiremos por WhatsApp para confirmar la inscripción." : " (Modo prueba: no se guardó.)");
+      $("#done-txt").textContent = `Quedaron inscritos en la ${sede.nombre}: ${lista.join("; ")}.` + (url ? (correoOk ? ` Te enviamos el resumen a ${d.correo} (si no lo ves en la bandeja de entrada, revisa las carpetas de spam o promociones).` : "") + " Revisaremos tu comprobante de pago y documentación; si hay algún problema con tu inscripción, te escribiremos por WhatsApp." : " (Modo prueba: no se guardó.)");
       const grupo = CFG[k] && CFG[k].grupo;
       $("#done-grupo").href = grupo || wa(sede.whatsapp, MSG);
       $("#done-grupo").textContent = grupo ? "Únete al grupo de WhatsApp" : "Escríbenos por WhatsApp";

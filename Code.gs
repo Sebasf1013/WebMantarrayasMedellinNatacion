@@ -100,6 +100,7 @@ function inscribir_(d) {
   const fila_h = cfg.horarios.find(h => h.nivel === d.nivel && h.horario === d.horario);
   const sinHorario = /confirmar/i.test(d.horario || '');
   if (!fila_h && !sinHorario) return { ok: false, error: 'El horario ' + d.nivel + ' — ' + d.horario + ' ya no está disponible. Elige otro.' };
+  if (yaInscritoReciente_(hoja, d)) return { ok: true, repetida: true };   // mismo alumno, nivel y horario hace menos de 30 min: no se duplica
 
   // Cupos (con el máximo que está en Web_Horarios, no el que diga la página)
   if (fila_h && fila_h.cupo > 0) {
@@ -186,6 +187,18 @@ function prepararHoja_(hoja) {
   });
   const ce = columnaDe_(hoja, 'Evaluación', false);
   if (ce) hoja.getRange(1, ce).setNote('P = Pasa al siguiente nivel · R = Repite el nivel · C = Canceló.\nTambién puedes escribir el nombre del nivel (ej. "Nivel 3"). Vacío = la página le ofrece seguir o pasar.');
+}
+
+// ¿Ya hay una fila de este alumno, con el mismo nivel y horario, de los últimos 30 minutos? (doble clic, reenvío, etc.)
+function yaInscritoReciente_(hoja, d) {
+  const v = hoja.getDataRange().getValues(); if (v.length < 2) return false;
+  const h = v[0].map(x => norm_(x)), c = n => h.indexOf(norm_(n)), doc = soloDigitos_(d.documento), limite = Date.now() - 30 * 60 * 1000;
+  for (let r = v.length - 1; r >= 1 && r >= v.length - 80; r--) {
+    const f = v[r], fecha = f[c('Fecha')];
+    if (!(fecha instanceof Date) || fecha.getTime() < limite) continue;
+    if (soloDigitos_(f[c('Documento')]) === doc && String(f[c('Nivel')]) === String(d.nivel) && String(f[c('Horario')]) === String(d.horario)) return true;
+  }
+  return false;
 }
 
 function escribirFila_(hoja, fila) {
@@ -540,6 +553,7 @@ function enviarResumen_(d) {
     if (String(f[col('Correo')] || '').trim().toLowerCase() !== correo) continue;
     if (docs.indexOf(soloDigitos_(f[col('Documento')])) < 0) continue;
     if (!(fecha instanceof Date) || fecha.getTime() < limite) continue;
+    if (filas.some(x => soloDigitos_(x[col('Documento')]) === soloDigitos_(f[col('Documento')]))) continue;   // una vez por alumno (la más reciente)
     filas.unshift(f);
   }
   if (!filas.length) return { ok: false, error: 'No encontré la inscripción' };
@@ -549,7 +563,7 @@ function enviarResumen_(d) {
     '<h2 style="color:#13307a;margin:0 0 6px">¡Recibimos tu inscripción!</h2>' +
     '<p>Hola ' + e(String(x[col('Acudiente')] || '').split(' ')[0]) + ', este es el resumen de tu inscripción en la <b>' + e(x[col('Sede')]) + '</b> (periodo ' + e(String(x[col('Periodo')] || '').replace(/^'/, '')) + '):</p>' +
     '<ul>' + alumnos + '</ul>' +
-    '<p>Revisaremos tu comprobante de pago y la documentación, y te escribiremos por WhatsApp para confirmar la inscripción.</p>' +
+    '<p>Revisaremos tu comprobante de pago y la documentación. Si hay algún problema con tu inscripción, te escribiremos por WhatsApp.</p>' +
     (cfg.implementos && cfg.implementos.length ? '<p><b>Debes traer a clase:</b> ' + e(cfg.implementos.join(', ')) + '.</p>' : '') +
     (cfg.grupo ? '<p><a href="' + e(cfg.grupo) + '" style="background:#25a855;color:#fff;padding:10px 16px;border-radius:20px;text-decoration:none;font-weight:bold">Únete al grupo de WhatsApp</a></p>' : '') +
     '<p style="color:#5a6785;font-size:12px">' + e(NOMBRE_CLUB) + '. Este correo se envió automáticamente desde la página de inscripciones.</p></div>';

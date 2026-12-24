@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=29">
+<link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body>
 
@@ -139,7 +139,8 @@
 
         <fieldset data-step="3" hidden>
           <legend>Términos y condiciones</legend>
-          <p class="terms-aviso" id="terms-aviso">↓ Baja hasta el final del texto para poder aceptar.</p>
+          <p class="terms-aviso" id="terms-aviso">Lee los términos deslizando el texto <b>dentro del recuadro</b> hasta el final; luego podrás aceptar.</p>
+          <div class="terms-wrap">
           <div class="terms">
             <p><strong>1. Duración.</strong> Cada nivel tiene 8 clases de 50 minutos (Pulpitos: 40 minutos).</p>
             <p><strong>2. Asistencia y recuperación.</strong> Si no puedes asistir, avisa con anticipación y presenta excusa médica. Se pueden recuperar hasta 2 clases dentro del mismo nivel, según disponibilidad. Las recuperaciones se piden los viernes por WhatsApp. No hay recuperaciones el día de la evaluación. Terminado el nivel no se reponen clases.</p>
@@ -148,6 +149,8 @@
             <p><strong>5. Normas.</strong> El club no responde por objetos perdidos. Respeto al instructor y compañeros. No se permite correr ni empujar en la piscina.</p>
             <p><strong>6. Pagos.</strong> Se vende el nivel completo, no clases sueltas. No hay reembolsos por inasistencia, cancelación o retiro. El nivel se paga a más tardar el primer día de clase.</p>
             <p><strong>7. Competencias.</strong> Para competir por otro club se debe pagar la carta de libertad (300.000 pesos).</p>
+          </div>
+          <button type="button" class="terms-bajar" id="terms-bajar" aria-label="Bajar el texto de los términos">Sigue leyendo <span>↓</span></button>
           </div>
           <label class="check"><input type="checkbox" name="terminos" value="Acepto" required><span>Acepto los términos y condiciones *</span></label>
           <label class="check"><input type="checkbox" name="datos" value="Autorizo" required><span>Autorizo el tratamiento de los datos personales para fines del club *</span></label>
@@ -237,7 +240,7 @@
   <svg viewBox="0 0 32 32" width="30" height="30" fill="#fff" aria-hidden="true"><path d="M16 3C9 3 3.4 8.6 3.4 15.6c0 2.2.6 4.4 1.7 6.3L3 29l7.3-2c1.8 1 3.8 1.5 5.8 1.5 7 0 12.6-5.6 12.6-12.6S23 3 16 3zm0 23.2c-1.9 0-3.7-.5-5.3-1.5l-.4-.2-4.3 1.1 1.2-4.2-.3-.4c-1.1-1.7-1.6-3.6-1.6-5.5C5.3 9.7 10.1 5 16 5s10.6 4.7 10.6 10.6S21.9 26.2 16 26.2zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.3-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.7 5 .8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>
 </a>
 
-<script src="config.js?v=29"></script>
-<script src="app.js?v=29"></script>
+<script src="config.js?v=31"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>

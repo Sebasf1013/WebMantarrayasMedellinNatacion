@@ -24,7 +24,7 @@
   /* =================== configuración desde el Libro Permanente =================== */
   function aplicarConfig(k, cfg) {
     CFG[k] = cfg; conteos[k] = cfg.conteo || {};
-    renderSedes(); renderCostos(); renderTraer(); renderEspera(); renderHero();
+    renderSedes(); renderCostos(); renderTraer(); renderEspera(); renderHero(); renderConocenos();
     if (typeof cards === "function" && sedeKey() === k) { cards().forEach(fillNivel); fillPago(); }
   }
   async function cargarConfig(k) {
@@ -175,6 +175,32 @@
   $("#cal-modal").addEventListener("click", e => { if (e.target.id === "cal-modal") cerrarCal(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#cal-modal").hidden) cerrarCal(); });
 
+  /* =================== conócenos: profesores (fotos de Drive con el nombre en el archivo) =================== */
+  // "EstebanAranjuez.jpg" → Esteban · Sede Aranjuez   ·   "Juan Pablo_Bello.png" → Juan Pablo · Sede Bello
+  function profeDe(archivo) {
+    let t = String(archivo || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_\-.]+/g, " ").replace(/([a-záéíóúñ])([A-ZÁÉÍÓÚÑ])/g, "$1 $2").trim();
+    const pal = t.split(/\s+/), ult = normT(pal[pal.length - 1] || "");
+    const k = pal.length > 1 && sedeKeys.find(x => normT(x) === ult || normT(C.sedes[x].nombre).replace(/^sede /, "") === ult);
+    const nombre = (k ? pal.slice(0, -1) : pal).join(" ").toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+    return { nombre, sede: k ? C.sedes[k].nombre : "", k: k || "" };
+  }
+  function listaProfes() {
+    const vistos = {}, out = [];
+    // solo las fotos cuyo nombre trae nombre + sede (ej. EstebanAranjuez.jpg); así la carpeta puede ser la misma de las fotos generales
+    sedeKeys.forEach(k => ((CFG[k] && CFG[k].profes) || []).forEach(p => { const d = profeDe(p.n); if (d.k && d.nombre && !vistos[p.id]) { vistos[p.id] = 1; out.push(Object.assign({ id: p.id }, d)); } }));
+    return out.sort((a, b) => (a.sede + a.nombre).localeCompare(b.sede + b.nombre, "es"));
+  }
+  function renderConocenos() { const b = $("#conocenos-btn"); if (b) b.hidden = !listaProfes().length; }
+  function abrirConocenos() {
+    const ps = listaProfes(); if (!ps.length) return;
+    $("#cal-title").textContent = "Conoce a nuestros profesores";
+    $("#cal-body").innerHTML = `<p class="hint">Ellos son los profesores de Mantarrayas.</p><div class="profes">${ps.map(p =>
+      `<figure class="profe"><img alt="${esc(p.nombre)}" data-id="${esc(p.id)}"><figcaption><b>${esc(p.nombre)}</b>${p.sede ? `<span>${esc(p.sede)}</span>` : ""}</figcaption></figure>`).join("")}</div>`;
+    $$("#cal-body .profe img").forEach(img => cargarFoto(img, img.dataset.id, 600, () => img.closest(".profe").classList.add("sin-foto")));
+    $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
+  }
+  document.addEventListener("click", e => { if (e.target.closest("#conocenos-btn")) abrirConocenos(); });
+
   /* =================== lista de espera =================== */
   function renderEspera() {
     const ks = sedeKeys.filter(k => CFG[k] && CFG[k].espera && urlDe(k)), sec = $("#lista-espera");
@@ -212,9 +238,9 @@
       const gen = cfg.costos.find(c => c.programa === "General");
       const otros = cfg.costos.filter(c => c.programa !== "General");
       return `<article class="pago-card"><h3>${esc(s.nombre)}</h3>
-        ${gen ? `<div class="price-row"><div class="price"><span>Inscripción</span><strong>${money(gen.inscripcion)}</strong></div>
+        ${gen ? `<div class="price-row"><div class="price"><span>Inscripción <small>(una vez al año)</small></span><strong>${money(gen.inscripcion)}</strong></div>
         <div class="price"><span>Nivel (8 clases)</span><strong>${money(gen.nivel)}</strong></div></div>` : ""}
-        ${otros.map(c => `<div class="price price-wide"><span>${esc(c.programa)}</span><strong>${money(c.nivel)}</strong><small>${c.inscripcion ? "Inscripción " + money(c.inscripcion) : "Sin inscripción"}${c.nota && !/inscrip/i.test(c.nota) ? " · " + esc(c.nota) : ""}</small></div>`).join("")}
+        ${otros.map(c => `<div class="price price-wide"><span>${esc(c.programa)}</span><strong>${money(c.nivel)}</strong><small>${c.inscripcion ? "Inscripción " + money(c.inscripcion) : "Sin inscripción · se paga completo al inscribirse"}${c.nota && !/inscrip/i.test(c.nota) ? " · " + esc(c.nota) : ""}</small></div>`).join("")}
       </article>`;
     }).join("");
   }
@@ -231,7 +257,8 @@
   /* portada: fotos de las sedes al azar en el recuadro del logo */
   let heroFotos = [], heroTimer = null;
   function renderHero() {
-    const ids = [...new Set(sedeKeys.flatMap(k => (CFG[k] && CFG[k].fotos) || []))];
+    const deProfes = new Set(listaProfes().map(p => p.id));   // las fotos de profesores no salen en la portada
+    const ids = [...new Set(sedeKeys.flatMap(k => (CFG[k] && CFG[k].fotos) || []))].filter(id => !deProfes.has(id));
     const box = $("#hero-media"); if (!box || !ids.length || ids.join() === heroFotos.join()) return;
     heroFotos = ids; clearInterval(heroTimer);
     const orden = ids.slice().sort(() => Math.random() - .5).slice(0, 12);
@@ -255,11 +282,13 @@
       return `<div class="traer-item c${i % 4}">${icono(t)}<b>${esc(m ? m[1] : t)}</b>${m ? `<small>${esc(m[2])}</small>` : ""}</div>`;
     }).join("");
     $("#terms-implementos").textContent = items.join(", ") + ".";
+    $$(".faq-implementos").forEach(x => x.textContent = items.join(", ") + ".");
   }
 
   renderSedes(); renderCostos(); renderTraer();
   $("#contact-btns").innerHTML = sedeKeys.map(k => `<a class="btn" target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${C.sedes[k].nombre}.`)}">WhatsApp ${esc(C.sedes[k].nombre.replace("Sede ", ""))}</a>`).join("")
-    + `<a class="btn" target="_blank" rel="noopener" href="${esc(C.instagram)}">Instagram</a>`;
+    + `<a class="btn" target="_blank" rel="noopener" href="${esc(C.instagram)}">Instagram</a>`
+    + `<button type="button" class="btn" id="conocenos-btn" hidden>👋 Conoce a nuestros profesores</button>`;
   $("#wa-float").href = wa(C.sedes[principal].whatsapp, MSG);
 
   const menuBtn = $(".menu-btn"), nav = $(".nav");
@@ -317,11 +346,12 @@
       <div class="extras grid2"></div>
       <div class="docs grid2">
         <div class="field doc-doc"><label>Copia del documento de identidad *</label><input name="${n("f_doc")}" type="file" accept="image/*,application/pdf" required><small class="hint">Foto o PDF, máximo ${C.maxArchivoMB || 10} MB.</small></div>
-        <div class="field doc-eps"><label>Certificado de afiliación a EPS o Sisbén *</label><input name="${n("f_eps")}" type="file" accept="image/*,application/pdf" required><small class="hint">Se pide al inicio de cada semestre (enero y julio). Se descarga en la página de ADRES.</small></div>
+        <div class="field doc-eps"><label>Certificado de afiliación a EPS o Sisbén *</label><input name="${n("f_eps")}" type="file" accept="image/*,application/pdf" required><small class="hint">Se pide al inicio de cada semestre (enero y julio). ¿No lo tienes? <a href="${ADRES}" target="_blank" rel="noopener">Descárgalo en ADRES</a>: escribe el tipo y número de documento del alumno, toca Consultar y descarga el certificado en PDF.</small></div>
       </div>
       <p class="note-ok docs-nota" hidden></p>
     </article>`;
   }
+  const ADRES = "https://www.adres.gov.co/consulte-su-eps";
   const TIPOS_DOC = ["Registro civil", "Tarjeta de identidad", "Cédula", "Cédula de extranjería o PPT", "Pasaporte"];
   const EPS_LISTA = ["Sura", "Savia Salud", "Salud Total", "Nueva EPS", "Coosalud", "Sanitas", "Policía Nacional", "Sisbén"];
   function cards() { return $$(".alumno", box); }
@@ -549,7 +579,7 @@
     const card = e.target.closest(".alumno"); if (!card) return;
     const name = e.target.name || "";
     if (name.endsWith("_tipo")) {
-      resetVerif(card); toggleTipo(card);
+      resetVerif(card); toggleTipo(card); fillPago();
       const fu = form.elements.fuente, alguno = cards().some(esAntiguo);
       if (alguno) fu.value = "Ya estaba en el club"; else if (fu.value === "Ya estaba en el club") fu.value = "";
     }
@@ -584,20 +614,54 @@
   /* pago */
   const pagoHTML = p => `<strong>${esc(p.banco)}</strong><br>Número: <strong>${esc(p.cuenta)}</strong>` + (p.llave ? `<br>Llave: <strong>${esc(p.llave)}</strong>` : "") + `<br>A nombre de ${esc(p.titular)}`;
   const qrHTML = p => p.qr ? `<img class="qr" src="${esc(p.qr)}" alt="Código QR para pagar" onerror="this.remove()">` : "";
+  // La inscripción se paga una vez al año. Quien ya entrenó este año no la paga, pero para separar el cupo
+  // abona al nivel el mismo valor de la inscripción y el resto lo paga el primer día de clase.
+  const pagaInscripcion = c => valOf(c, "tipo") !== "este_anio";
+  let pagoOpc = "";
+  function montos() {
+    const k = sedeKey();
+    return cards().filter(c => valOf(c, "nivel")).map(c => {
+      const n = valOf(c, "nivel"), co = costoDe(k, n), valIns = Number(co.inscripcion) || 0, niv = Number(co.nivel) || 0;
+      const completo = !valIns;   // programas sin inscripción (Hidroaeróbicos): se pagan completos al inscribirse
+      const ins = pagaInscripcion(c) ? valIns : 0, abono = completo || pagaInscripcion(c) ? 0 : Math.min(valIns, niv);
+      return { c, nombre: valOf(c, "nombres") || "Alumno", nivel: n, ins, abono, niv, completo, separar: completo ? niv : ins + abono };
+    });
+  }
+  function textoPagoDe(m) {
+    if (pagoOpc === "todo") return `Todo (${m.ins ? "inscripción + nivel" : "nivel"}): ${money(m.ins + m.niv)}`;
+    if (pagoOpc === "ins") return m.completo ? `Pago completo: ${money(m.niv)}` : m.ins ? `Inscripción: ${money(m.ins)} · nivel ${money(m.niv)} pendiente`
+      : m.abono ? `Abono al nivel: ${money(m.abono)} · resta ${money(m.niv - m.abono)} el primer día` : `Nivel ${money(m.niv)} el primer día de clase`;
+    if (pagoOpc === "dia") return m.completo ? `Pago completo: ${money(m.niv)}` : `Paga el nivel (${money(m.niv)}) el primer día de clase`;
+    return "";
+  }
   function fillPago() {
     const k = sedeKey(), cfg = CFG[k];
     if (!k) { $("#pago-inline").innerHTML = `<p style="margin:0">Primero elige la sede en el paso 1.</p>`; return; }
     if (!cfg) { $("#pago-inline").innerHTML = `<p style="margin:0">Escríbenos al WhatsApp ${esc(C.sedes[k].whatsappTexto)} para recibir los datos de pago.</p>`; return; }
-    const filas = cards().filter(c => valOf(c, "nivel")).map(c => {
-      const n = valOf(c, "nivel"), co = costoDe(k, n);
-      return `<li><b>${esc(valOf(c, "nombres") || "Alumno")}</b> — ${esc(n)}: ${co.inscripcion ? "inscripción " + money(co.inscripcion) + " · " : "sin inscripción · "}${n === "Hidroaeróbicos" ? "valor" : "nivel"} ${money(co.nivel)}</li>`;
-    }).join("");
+    const ms = montos(), sum = f => ms.reduce((a, m) => a + m[f], 0);
+    const tIns = sum("ins"), tAbono = sum("abono"), tNiv = sum("niv"), tSep = sum("separar"), total = tIns + tNiv;
+    if (pagoOpc === "ins" && !tSep) pagoOpc = ""; if (pagoOpc === "dia" && tSep) pagoOpc = "";
+    const filas = ms.map(m => `<li><b>${esc(m.nombre)}</b> — ${esc(m.nivel)}: ${m.completo ? "sin inscripción · se paga completo al inscribirse, " + money(m.niv) : (m.ins ? "inscripción " + money(m.ins) : "ya pagó la inscripción este año · abono para separar " + money(m.abono)) + " · nivel " + money(m.niv)}</li>`).join("");
+    const opc = (v, t, d) => `<label class="choice"><input type="radio" name="pagoOpc" value="${v}" required${pagoOpc === v ? " checked" : ""}><span>${t}<small>${d}</small></span></label>`;
+    const hayComp = ms.some(m => m.completo), soloComp = ms.every(m => m.completo);
+    const que = soloComp ? "Pago completo" : hayComp || (tIns && tAbono) ? "Para separar el cupo" : tIns ? "Solo la inscripción" : "Abono para separar el cupo";
+    const resto = total - tSep;
     $("#pago-inline").innerHTML = `<div class="pago-datos"><div>
       <p style="margin:0 0 8px">Realiza el pago a la cuenta de la <strong>${esc(C.sedes[k].nombre)}</strong> y sube el comprobante.</p>
       <p style="margin:0">${pagoHTML(cfg.pago)}</p></div>${qrHTML(cfg.pago)}</div>
-      ${filas ? `<p class="hint" style="margin:12px 0 4px">Valores de referencia:</p><ul class="ref-list">${filas}</ul>` : ""}
-      <p class="hint" style="margin:6px 0 0">La inscripción se paga al inscribirse; el nivel, a más tardar el primer día de clase.</p>`;
+      ${filas ? `<ul class="ref-list">${filas}</ul>
+      <div class="pago-totales">${tIns ? `<div><span>Inscripción (una vez al año)</span><b>${money(tIns)}</b></div>` : ""}<div><span>Nivel${ms.length > 1 ? "es" : ""}</span><b>${money(tNiv)}</b></div><div class="t"><span>Total</span><b>${money(total)}</b></div>${tSep && tSep < total ? `<div><span>Para separar el cupo</span><b>${money(tSep)}</b></div>` : ""}</div>
+      <div class="field"><label>¿Qué vas a pagar ahora? *</label><div class="choices choices-3">
+        ${tSep ? opc("ins", `${que} · ${money(tSep)}`, resto > 0 ? `El resto (${money(resto)}) lo pagas a más tardar el primer día de clase.` : "Con esto queda todo pago.") : opc("dia", "El nivel, el primer día de clase", "No necesitas subir comprobante ahora.")}
+        ${tSep < total || !tSep ? opc("todo", `Todo de una vez · ${money(total)}`, tIns ? "Inscripción y nivel en un solo pago." : "Pagas el nivel completo desde ya.") : ""}
+      </div></div>
+      ${hayComp ? `<p class="hint" style="margin:0 0 6px">Hidroaeróbicos no paga inscripción, pero el curso se paga completo al inscribirse.</p>` : ""}
+      ${tAbono ? `<p class="hint" style="margin:0 0 6px">Quien ya entrenó con nosotros este año no vuelve a pagar inscripción: para separar el cupo abona al nivel el mismo valor (${money(tAbono)}) y el resto lo paga el primer día de clase.</p>` : ""}` : `<p class="hint">Elige el nivel de cada alumno en el paso 1 para ver los valores.</p>`}
+      <p class="hint" style="margin:6px 0 0">La inscripción se paga una vez al año. El nivel se paga a más tardar el primer día de clase. Puede ser un solo comprobante para todos.</p>`;
+    $$('#pago-inline input[name="pagoOpc"]').forEach(r => r.addEventListener("change", () => { pagoOpc = r.value; togglePagoComprobante(); }));
+    togglePagoComprobante();
   }
+  function togglePagoComprobante() { $("#pago-comprobante").hidden = pagoOpc === "dia"; }
   $$('input[name="sede"]').forEach(r => r.addEventListener("change", () => { cards().forEach(c => { fillExtras(c); resetVerif(c); toggleTipo(c); }); fillPago(); }));
 
   /* archivos (base64 para el Apps Script) */
@@ -689,7 +753,9 @@
       return `<div class="sum-alumno"><h4>Alumno ${i + 1}: ${esc(a.nombres)} ${esc(a.apellidos)}</h4><p>${esc(a.tipoDoc)} ${esc(a.documento)} · ${e} años · ${esc(a.genero)} · Barrio ${esc(a.barrio)} · ${TIPO_TXT[a.tipo] || ""}<br><strong>${esc(a.nivel)}</strong> — ${esc(a.horario)}<br>EPS: ${esc(a.eps)}${a.salud ? " · " + esc(a.salud) : ""}${a.grupo ? "<br>Grupo poblacional: " + esc(a.grupo) : ""}${a.comuna ? " · " + esc(a.comuna) : ""}<br><small class="hint">${docs}</small></p></div>`;
     }).join("");
     h += `<dl class="summary"><dt>Acudiente</dt><dd>${esc(d.acudiente)}</dd><dt>WhatsApp</dt><dd>${esc(d.whatsapp)}</dd><dt>Correo</dt><dd>${esc(d.correo)}</dd></dl>`;
-    h += `<p class="sum-total">Comprobante de pago: ${files.f_pago ? "✓ " + esc(files.f_pago.name) : "✗ falta"}</p>`;
+    const ms = montos(), tIns = ms.reduce((a, m) => a + m.ins, 0), tSep = ms.reduce((a, m) => a + m.separar, 0), tNiv = ms.reduce((a, m) => a + m.niv, 0);
+    h += `<p class="sum-total">Pago ahora: ${pagoOpc === "todo" ? "todo, " + money(tIns + tNiv) : pagoOpc === "ins" ? money(tSep) + " para separar el cupo (el resto, " + money(tIns + tNiv - tSep) + ", a más tardar el primer día)" : pagoOpc === "dia" ? "nada; el nivel (" + money(tNiv) + ") el primer día de clase" : "—"}</p>`;
+    if (pagoOpc !== "dia") h += `<p class="sum-total">Comprobante de pago: ${files.f_pago ? "✓ " + esc(files.f_pago.name) : "✗ falta"}</p>`;
     $("#summary").innerHTML = h;
   }
 
@@ -712,7 +778,7 @@
     saveDraft();
   });
   form.addEventListener("input", saveDraft); form.addEventListener("change", saveDraft);
-  function reset() { delete termsBox.dataset.leido; form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set(); addAlumno(); fillPago(); maxReached = 0; }
+  function reset() { pagoOpc = ""; delete termsBox.dataset.leido; form.reset(); Object.keys(files).forEach(k => delete files[k]); box.innerHTML = ""; enviados = new Set(); addAlumno(); fillPago(); maxReached = 0; }
   $("#clear").addEventListener("click", () => { try { localStorage.removeItem(DRAFT); } catch (e) {} reset(); go(0); });
   $("#prev").addEventListener("click", () => cur > 0 && go(cur - 1));
   $("#next").addEventListener("click", async () => {
@@ -730,10 +796,11 @@
         const c = cs[i], a = alumnoData(c), p = docsPedidos(c);
         if (enviados.has(a.documento)) continue;
         btn.textContent = `Enviando ${i + 1} de ${cs.length}…`;
-        const archivos = { f_pago: files.f_pago };
+        const archivos = {}; if (pagoOpc !== "dia" && files.f_pago) archivos.f_pago = files.f_pago;
+        const mi = montos().find(m => m.c === c);
         if (p.doc) archivos.f_doc = files[`a${c.dataset.id}_f_doc`];
         if (p.eps) archivos.f_eps = files[`a${c.dataset.id}_f_eps`];
-        const payload = { ...d, ...a, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), files: archivos };
+        const payload = { ...d, ...a, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), files: archivos, pagoInicial: mi ? textoPagoDe(mi) : "" };
         if (url) {
           const j = await (await fetch(url, { method: "POST", body: JSON.stringify(payload) })).json();
           if (j.lleno) { await cargarConfig(k); throw Object.assign(new Error("lleno"), { aviso: `${a.nombres}: el horario ${a.nivel} — ${a.horario} se llenó mientras completabas el formulario. Vuelve al paso 1 y elige otro horario.` }); }
@@ -1043,7 +1110,7 @@
 
   /* =================== arranque =================== */
   sedeKeys.forEach(k => { try { const c = JSON.parse(localStorage.getItem(LS + k) || "null"); if (c) { CFG[k] = c; conteos[k] = c.conteo || {}; } } catch (e) {} });
-  renderSedes(); renderCostos(); renderTraer(); renderEspera(); renderHero();
+  renderSedes(); renderCostos(); renderTraer(); renderEspera(); renderHero(); renderConocenos();
   loadDraft(); fillPago(); go(0, false);
   sedeKeys.forEach(cargarConfig);
 })();

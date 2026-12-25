@@ -401,3 +401,26 @@ select:disabled{background:var(--bg2);color:var(--muted);cursor:not-allowed}
 .terms-bajar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:2;border:0;background:var(--navy);color:#fff;font:inherit;font-weight:800;font-size:.85rem;padding:8px 16px;border-radius:99px;cursor:pointer;box-shadow:0 6px 16px rgba(19,48,122,.3);animation:rebote 1.6s infinite}
 .terms-bajar span{display:inline-block;margin-left:4px}
 @keyframes rebote{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,4px)}}
+
+/* pago: totales */
+.pago-totales{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0 14px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:#fff}
+.pago-totales div{display:flex;flex-direction:column}
+.pago-totales span{font-size:.8rem;color:var(--muted);font-weight:700}
+.pago-totales b{font-size:1.1rem;color:var(--navy)}
+.pago-totales .t b{color:var(--red);font-size:1.25rem}
+/* conócenos */
+.profes{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;margin-top:10px}
+.profe{margin:0;background:var(--bg2);border-radius:14px;overflow:hidden;text-align:center}
+.profe img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#dde7f3}
+.profe.sin-foto img{visibility:hidden}
+.profe figcaption{padding:10px 8px 12px}
+.profe b{display:block;color:var(--navy);font-size:1.05rem}
+.profe span{font-size:.85rem;color:var(--muted);font-weight:700}
+/* preguntas frecuentes */
+.faq{display:grid;gap:10px;max-width:900px}
+.faq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 16px}
+.faq summary{cursor:pointer;font-weight:800;color:var(--navy);padding:14px 0;list-style:none;display:flex;justify-content:space-between;gap:10px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:1.3rem;line-height:1;color:var(--sky)}
+.faq details[open] summary::after{content:"–"}
+.faq details p{margin:0 0 14px;color:var(--ink)}

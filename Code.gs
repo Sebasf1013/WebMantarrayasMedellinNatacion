@@ -26,7 +26,7 @@ const FUENTES_EXTRA = [
   // { url: 'https://docs.google.com/spreadsheets/d/XXXX/edit', pestana: '' },
 ];
 
-const VERSION = '2026-12-24 · llena datos y fotos';   // para saber qué versión está implementada
+const VERSION = '2026-12-25 · pagos, profesores y preguntas';   // para saber qué versión está implementada
 const NOMBRE_CLUB = 'Escuela de Natación Mantarrayas';   // sale como remitente y firma del correo de resumen
 const HOJA = 'Inscripciones';
 const CARPETA = 'Inscripciones Mantarrayas';   // en Drive se crea una carpeta por sede
@@ -136,7 +136,8 @@ function inscribir_(d) {
     'Condición médica o neurodivergencia': d.salud, 'Grupo poblacional': d.grupo || '', 'Comuna': d.comuna || '', 'Cómo se enteró': d.fuente,
     'Acepta términos': d.terminos, 'Autoriza datos': d.datos,
     'Documento (archivo)': docLink || 'Pendiente', 'Certificado EPS (archivo)': epsLink || 'Pendiente',
-    'Fecha certificado EPS': epsFecha, 'Comprobante de pago (archivo)': pagoLink, 'Estado': 'Pendiente de verificar'
+    'Fecha certificado EPS': epsFecha, 'Comprobante de pago (archivo)': pagoLink || (/primer d/i.test(d.pagoInicial || '') ? 'Paga el primer día' : ''),
+    'Pago inicial': String(d.pagoInicial || '').slice(0, 120), 'Estado': 'Pendiente de verificar'
   };
   escribirFila_(hoja, fila);
   try { enlaceConfirmar_(hoja, d); } catch (e) {}
@@ -255,6 +256,7 @@ function leerConfig_() {
   cfg.pago = { banco: gv('banco'), cuenta: gv('numero de cuenta'), llave: gv('llave'), titular: gv('titular'), qr: qrUrl_(gv('qr')) };
   cfg.grupo = gv('grupo de whatsapp');
   cfg.fotos = fotosSede_(gv('carpeta de fotos'));
+  cfg.profes = fotosSede_(gv('carpeta de profesores'), true);
   cfg.implementos = gv('implementos').split(/\n|;/).map(s => s.trim()).filter(Boolean);
   cfg.pedirTodos = /^s/i.test(norm_(gv('pedir documento')));
   cfg.avisar = num_(gv('avisar')) || 3;
@@ -330,7 +332,8 @@ function asegurarHojasWeb_(libro) {
   if (shG) {   // datos que se agregaron en versiones nuevas
     const ya = shG.getDataRange().getValues().map(r => norm_(r[0]));
     [['carpeta de fotos', 'Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)'],
-     ['correo para avisos', 'Correo para avisos de inscripción (uno o varios, separados por coma)']].forEach(([k, txt]) => {
+     ['correo para avisos', 'Correo para avisos de inscripción (uno o varios, separados por coma)'],
+     ['carpeta de profesores', 'Carpeta de profesores (link de Drive; cada foto con el nombre y la sede, ej. EstebanAranjuez.jpg)']].forEach(([k, txt]) => {
       if (!ya.some(x => x.indexOf(k) === 0)) shG.appendRow([txt, '']);
     });
   }
@@ -346,19 +349,20 @@ function asegurarHojasWeb_(libro) {
     ['Pedir documento y EPS a todos (Sí/No)', 'Sí'],
     ['Avisar cuando queden (cupos)', 3],
     ['Carpeta de fotos (link de Drive, compartida con cualquiera que tenga el enlace)', ''],
-    ['Correo para avisos de inscripción (uno o varios, separados por coma)', '']], [300, 420]);
+    ['Correo para avisos de inscripción (uno o varios, separados por coma)', ''],
+    ['Carpeta de profesores (link de Drive; cada foto con el nombre y la sede, ej. EstebanAranjuez.jpg)', '']], [300, 420]);
 }
 
 /* ============================== FOTOS DE LA SEDE ============================== */
 // Lista de imágenes de la carpeta de Drive de la sede (compartida como "Cualquier persona con el enlace").
-function fotosSede_(link) {
+function fotosSede_(link, conNombre) {
   const id = idDe_(link); if (!id) return [];
-  const cache = CacheService.getScriptCache(), key = 'fot_' + CONFIG_APP.pestana + '_' + id, c = cache.get(key);
+  const cache = CacheService.getScriptCache(), key = (conNombre ? 'pro_' : 'fot_') + CONFIG_APP.pestana + '_' + id, c = cache.get(key);
   if (c) return JSON.parse(c);
   const lista = [];
   try {
     const it = DriveApp.getFolderById(id).getFiles();
-    while (it.hasNext() && lista.length < 80) { const f = it.next(); if (/^image\//.test(f.getMimeType())) lista.push(f.getId()); }
+    while (it.hasNext() && lista.length < 80) { const f = it.next(); if (/^image\//.test(f.getMimeType())) lista.push(conNombre ? { id: f.getId(), n: f.getName() } : f.getId()); }
   } catch (e) { Logger.log('Fotos: no pude abrir la carpeta ' + id + ' — ' + e); }
   cache.put(key, JSON.stringify(lista), lista.length ? 3600 : 60);   // si no hubo fotos, se vuelve a intentar al minuto
   return lista;
@@ -558,12 +562,13 @@ function enviarResumen_(d) {
   }
   if (!filas.length) return { ok: false, error: 'No encontré la inscripción' };
   const cfg = leerConfig_(), x = filas[0], e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const alumnos = filas.map(f => '<li><b>' + e(f[col('Nombres')]) + ' ' + e(f[col('Apellidos')]) + '</b> — ' + e(f[col('Nivel')]) + ', ' + e(f[col('Horario')]) + '</li>').join('');
+  const alumnos = filas.map(f => '<li><b>' + e(f[col('Nombres')]) + ' ' + e(f[col('Apellidos')]) + '</b> — ' + e(f[col('Nivel')]) + ', ' + e(f[col('Horario')]) +
+    (col('Pago inicial') >= 0 && f[col('Pago inicial')] ? '<br><span style="color:#5a6785">Pago: ' + e(f[col('Pago inicial')]) + '</span>' : '') + '</li>').join('');
   const html = '<div style="font-family:Arial,sans-serif;color:#13213d;max-width:560px">' +
     '<h2 style="color:#13307a;margin:0 0 6px">¡Recibimos tu inscripción!</h2>' +
     '<p>Hola ' + e(String(x[col('Acudiente')] || '').split(' ')[0]) + ', este es el resumen de tu inscripción en la <b>' + e(x[col('Sede')]) + '</b> (periodo ' + e(String(x[col('Periodo')] || '').replace(/^'/, '')) + '):</p>' +
     '<ul>' + alumnos + '</ul>' +
-    '<p>Revisaremos tu comprobante de pago y la documentación. Si hay algún problema con tu inscripción, te escribiremos por WhatsApp.</p>' +
+    '<p>Revisaremos tu inscripción, el pago y la documentación. Si hay algún problema, te escribiremos por WhatsApp.</p>' +
     (cfg.implementos && cfg.implementos.length ? '<p><b>Debes traer a clase:</b> ' + e(cfg.implementos.join(', ')) + '.</p>' : '') +
     (cfg.grupo ? '<p><a href="' + e(cfg.grupo) + '" style="background:#25a855;color:#fff;padding:10px 16px;border-radius:20px;text-decoration:none;font-weight:bold">Únete al grupo de WhatsApp</a></p>' : '') +
     '<p style="color:#5a6785;font-size:12px">' + e(NOMBRE_CLUB) + '. Este correo se envió automáticamente desde la página de inscripciones.</p></div>';
@@ -927,6 +932,9 @@ function probarTodo() {
       try { DriveApp.getFolderById(idDe_(gF[1])); Logger.log('✓ Fotos: ' + fotosSede_(gF[1]).length + ' imágenes en la carpeta'); }
       catch (e) { Logger.log('✗ Fotos: ' + Session.getEffectiveUser().getEmail() + ' no puede abrir la carpeta ' + idDe_(gF[1]) + '. Compártela con esa cuenta y como "Cualquier persona con el enlace".'); }
     }
+    const gP = libro.getSheetByName(T_GENERAL).getDataRange().getValues().find(r => norm_(r[0]).indexOf('carpeta de profesores') === 0);
+    if (gP && idDe_(gP[1])) { CacheService.getScriptCache().remove('pro_' + CONFIG_APP.pestana + '_' + idDe_(gP[1]));
+      try { DriveApp.getFolderById(idDe_(gP[1])); Logger.log('✓ Profesores: ' + fotosSede_(gP[1], true).length + ' fotos'); } catch (e) { Logger.log('✗ Profesores: no puedo abrir la carpeta ' + idDe_(gP[1])); } }
     Logger.log('Versión del código: ' + VERSION);
     Logger.log('✓ Periodo ' + cfg.periodo + ' · ' + cfg.horarios.length + ' horarios activos · ' + cfg.costos.length + ' costos');
   } catch (err) { Logger.log('✗ Configuración: ' + err); return; }

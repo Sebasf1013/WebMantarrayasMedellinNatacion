@@ -26,7 +26,7 @@ const FUENTES_EXTRA = [
   // { url: 'https://docs.google.com/spreadsheets/d/XXXX/edit', pestana: '' },
 ];
 
-const VERSION = '2026-12-25 · pagos, profesores y preguntas';   // para saber qué versión está implementada
+const VERSION = '2026-12-25b · saldo pendiente';   // para saber qué versión está implementada
 const NOMBRE_CLUB = 'Escuela de Natación Mantarrayas';   // sale como remitente y firma del correo de resumen
 const HOJA = 'Inscripciones';
 const CARPETA = 'Inscripciones Mantarrayas';   // en Drive se crea una carpeta por sede
@@ -139,7 +139,10 @@ function inscribir_(d) {
     'Fecha certificado EPS': epsFecha, 'Comprobante de pago (archivo)': pagoLink || (/primer d/i.test(d.pagoInicial || '') ? 'Paga el primer día' : ''),
     'Pago inicial': String(d.pagoInicial || '').slice(0, 120), 'Estado': 'Pendiente de verificar'
   };
+  const saldo = saldoDe_(cfg, d);
+  if (saldo) fila['Cuánto pagó'] = saldo.pago;
   escribirFila_(hoja, fila);
+  if (saldo) try { formulaSaldo_(hoja, saldo.total); } catch (e) {}
   try { enlaceConfirmar_(hoja, d); } catch (e) {}
   try { actualizarOcupacion_(cfg); } catch (e) {}
 
@@ -150,6 +153,26 @@ function inscribir_(d) {
       '\nAcudiente: ' + d.acudiente + '\nWhatsApp: ' + d.whatsapp + '\n\nVer inscripciones: ' + libroActivo_().getUrl());
   } catch (errCorreo) {}
   return { ok: true };
+}
+
+// Saldo: el total de este alumno se calcula aquí con los valores de Web_Costos (no con lo que diga la página).
+// "Cuánto pagó" = lo que dijo que pagaba al inscribirse; "Cuánto debe" = fórmula total − pagó, así que al
+// cobrar el resto basta con corregir "Cuánto pagó" y el saldo se actualiza solo.
+function saldoDe_(cfg, d) {
+  const co = cfg.costos.find(x => x.programa === d.nivel) || cfg.costos.find(x => x.programa === 'General');
+  if (!co || !co.nivel) return null;
+  const valIns = co.inscripcion || 0, niv = co.nivel, completo = !valIns;
+  const ins = d.tipo === 'este_anio' ? 0 : valIns, total = ins + niv;
+  const separar = completo ? niv : (ins || Math.min(valIns, niv));
+  const opc = String(d.pagoOpc || '');
+  const pago = opc === 'todo' ? total : opc === 'ins' ? separar : opc === 'dia' ? 0 : '';
+  return pago === '' ? null : { total: total, pago: pago };
+}
+function formulaSaldo_(hoja, total) {
+  const fila = hoja.getLastRow(), cp = columnaDe_(hoja, 'Cuánto pagó', true), cd = columnaDe_(hoja, 'Cuánto debe', true);
+  hoja.getRange(fila, cp).setNumberFormat('$#,##0');
+  hoja.getRange(fila, cd).setFormulaR1C1('=MAX(0,' + total + '-N(RC' + cp + '))').setNumberFormat('$#,##0');
+  if (!hoja.getRange(1, cd).getNote()) hoja.getRange(1, cd).setNote('Se calcula solo: total del alumno (inscripción + nivel) menos "Cuánto pagó". Cuando cobres el resto, actualiza "Cuánto pagó" y el saldo queda en $0.');
 }
 
 // Columna "Confirmar por WhatsApp": un enlace que abre WhatsApp con el mensaje de confirmación ya escrito.

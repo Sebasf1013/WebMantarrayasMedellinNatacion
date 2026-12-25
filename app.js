@@ -56,35 +56,86 @@
   $("#year").textContent = new Date().getFullYear();
 
   function renderSedes() {
-    const abiertos = new Set($$("#sedes-list details[open]").map(d => d.dataset.k));
-    const conHorarios = new Set($$("#sedes-list .sede-horarios:not([hidden])").map(d => d.dataset.k));
     $("#sedes-list").innerHTML = sedeKeys.map(k => {
-      const s = C.sedes[k], cfg = CFG[k], avisar = avisarDe(k);
-      let lista;
-      if (!cfg) lista = urlDe(k) ? `<p class="hint">Cargando horarios…</p>` : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios de esta sede.</p>`;
-      else {
-        const niv = nivelesSede(k);
-        lista = niv.length ? `<p class="hint">Toca un nivel para ver sus días y horas.</p><div class="levels">${niv.map(n => {
-          const hs = horariosDe(k, n), id = k + "|" + n;
-          const items = hs.map(x => {
-            const r = restantes(k, n, x.horario);
-            const tag = r <= 0 ? ` <span class="cupo lleno">Lleno</span>` : r <= avisar ? ` <span class="cupo">${r === 1 ? "Queda 1 cupo" : "Quedan " + r + " cupos"}</span>` : "";
-            return `<li>${esc(x.horario)}${tag}</li>`;
-          }).join("");
-          return `<details class="lvl" data-k="${esc(id)}"${abiertos.has(id) ? " open" : ""}><summary><span>${esc(n)}</span><small>${hs.length} horario${hs.length > 1 ? "s" : ""}</small></summary><ul>${items}</ul></details>`;
-        }).join("")}</div>` : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios de esta sede.</p>`;
-      }
-      const fechas = cfg && cfg.calendario && cfg.calendario.some(c => c.fechas.length), fotos = cfg && cfg.fotos && cfg.fotos.length;
-      const abierto = conHorarios.has(k);
+      const s = C.sedes[k], cfg = CFG[k];
+      const fechas = cfg && cfg.calendario && cfg.calendario.some(c => c.fechas.length);
       return `<article class="sede"><div class="sede-head"><h3>${esc(s.nombre)}</h3><p>${esc(s.lugar)} · ${esc(s.ciudad)}</p></div>
         <div class="sede-body"><div class="sede-ver">
-          <button type="button" class="btn btn-ghost btn-sm ver-horarios" data-k="${k}" aria-expanded="${abierto}">🕒 ${abierto ? "Ocultar horarios y niveles" : "Ver horarios y niveles"}</button>
+          <button type="button" class="btn btn-ghost btn-sm ver-horarios" data-k="${k}">🕒 Ver horarios y niveles</button>
           ${fechas ? `<button type="button" class="btn btn-ghost btn-sm ver-fechas" data-k="${k}">📅 Ver fechas de inicio de clases</button>` : ""}
           <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${esc(s.mapa)}">📍 Ver en el mapa</a>
-          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(s.whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${s.nombre}.`)}">WhatsApp ${esc(s.whatsappTexto)}</a></div>
-        <div class="sede-horarios" data-k="${k}"${abierto ? "" : " hidden"}>${lista}</div></div></article>`;
+          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(s.whatsapp, `Hola, vengo de la página web y quiero más información sobre las clases de natación en la ${s.nombre}.`)}">WhatsApp ${esc(s.whatsappTexto)}</a></div></div></article>`;
     }).join("");
+    if (!$("#cal-modal").hidden && horariosAbiertos) abrirHorarios(horariosAbiertos);   // se actualiza si llegan datos nuevos
   }
+
+  /* =================== ventana de horarios y niveles =================== */
+  // Resumen de lo que se aprende en cada nivel (Programa de contenidos Mantarrayas)
+  const QUE_APRENDE = {
+    "Pulpitos": "Primer contacto con la piscina: juegos, confianza en el agua y hábitos de higiene.",
+    "Pingüinos": "Flotación en diferentes posiciones y primeros desplazamientos con patada.",
+    "Ranas": "Flotación sin ayuda, patrón respiratorio y patada estable.",
+    "Tiburones": "Mantenerse a flote y desplazarse en agua profunda. Prepara para los niveles técnicos.",
+    "Nivel 1": "Propulsión: patada en flecha, lateral, de espalda y de delfín.",
+    "Nivel 2": "Respiración lateral al desplazarse, apnea, brazada de espalda e inmersiones.",
+    "Nivel 3": "Estilos libre y espalda completos.",
+    "Nivel 4": "Inicio del estilo pecho: patada y brazada.",
+    "Nivel 5": "Estilo pecho completo, coordinado, y cambios de estilo.",
+    "Nivel 6": "Inicio del estilo mariposa: patada y brazada.",
+    "Nivel 7": "Estilo mariposa completo y cambios de estilo.",
+    "Nivel 8": "Integral: se pulen los cuatro estilos y se adapta al nivel competitivo.",
+    "Semillero niños": "Entrenamiento para festivales y competencias: vueltas, salidas, clavados y resistencia.",
+    "Adultos 0": "Desde cero: perder el miedo, flotar y desplazarse con seguridad.",
+    "Adultos 1": "Propulsión: patadas básicas y desplazamiento.",
+    "Adultos 2": "Respiración lateral, apnea y brazada de espalda.",
+    "Adultos 3": "Estilos libre y espalda completos.",
+    "Adultos 4": "Inicio del estilo pecho: patada y brazada.",
+    "Adultos 5": "Estilo pecho completo y cambios de estilo.",
+    "Adultos 6": "Inicio del estilo mariposa: patada y brazada.",
+    "Adultos 7": "Estilo mariposa completo.",
+    "Adultos 8": "Se pulen los cuatro estilos y se corrige la técnica.",
+    "Semillero adultos": "Entrenamiento para festivales y competencias de adultos.",
+    "Hidroaeróbicos": "Ejercicio en el agua, de bajo impacto, para mantenerse activo y cuidar las articulaciones."
+  };
+  const GRUPOS = [["Ambientación (niños)", /^(Pulpitos|Pingüinos|Ranas|Tiburones)$/], ["Niveles técnicos (niños y jóvenes)", /^Nivel \d/], ["Adultos", /^Adultos \d/],
+    ["Semilleros", /^Semillero/], ["Hidroaeróbicos", /^Hidro/]];
+  const cargandoHTML = txt => `<p class="cargando"><span class="spin" aria-hidden="true"></span>${txt}</p>`;
+  let horariosAbiertos = "";
+  function abrirHorarios(k) {
+    horariosAbiertos = k;
+    const s = C.sedes[k], cfg = CFG[k], avisar = avisarDe(k);
+    $("#cal-title").textContent = "Horarios y niveles · " + s.nombre;
+    let html;
+    if (!cfg) html = urlDe(k) ? cargandoHTML("Un momento, estamos consultando los horarios de esta sede…") : `<p class="hint">Escríbenos por WhatsApp para conocer los horarios de esta sede.</p>`;
+    else {
+      const niv = nivelesSede(k);
+      if (!niv.length) html = `<p class="hint">Por ahora no hay horarios publicados en esta sede. Escríbenos por WhatsApp y te contamos.</p>`;
+      else {
+        const tarjeta = n => {
+          const hs = horariosDe(k, n).map(x => {
+            const r = restantes(k, n, x.horario);
+            const tag = r <= 0 ? ` <em class="lleno">Lleno</em>` : r <= avisar ? ` <em>${r === 1 ? "1 cupo" : r + " cupos"}</em>` : "";
+            return `<li${r <= 0 ? ' class="off"' : ""}>${esc(x.horario)}${tag}</li>`;
+          }).join("");
+          const d = QUE_APRENDE[n] || "";
+          return `<div class="hn" tabindex="0"><b>${esc(n)}${d ? ' <i aria-hidden="true">ⓘ</i>' : ""}</b><ul>${hs}</ul>${d ? `<p class="hn-d">${esc(d)}</p>` : ""}</div>`;
+        };
+        html = `<p class="hint">${matchMedia("(hover: none)").matches ? "Toca" : "Pasa el cursor sobre"} un nivel para ver qué se aprende en él.</p>` + GRUPOS.map(([t, re]) => {
+          const ns = niv.filter(n => re.test(n)); if (!ns.length) return "";
+          return `<h4 class="hn-g">${t}</h4><div class="hn-grid">${ns.map(tarjeta).join("")}</div>`;
+        }).join("") + `<p class="hn-pie"><a class="btn btn-red" href="#inscripcion" data-cerrar data-k="${k}">Inscribirme en esta sede</a></p>`;
+      }
+    }
+    $("#cal-body").innerHTML = html;
+    if ($("#cal-modal").hidden) { $("#cal-modal").hidden = false; document.body.style.overflow = "hidden"; }
+  }
+  // tocar un nivel (celular) muestra u oculta su descripción
+  $("#cal-body").addEventListener("click", e => {
+    const h = e.target.closest(".hn"); if (h) { const o = h.classList.contains("ver"); $$("#cal-body .hn.ver").forEach(x => x.classList.remove("ver")); if (!o) h.classList.add("ver"); }
+    const ir = e.target.closest("[data-cerrar]");
+    if (ir) { $("#cal-modal").hidden = true; document.body.style.overflow = ""; horariosAbiertos = "";
+      const r = ir.dataset.k && document.querySelector(`input[name="sede"][value="${ir.dataset.k}"]`); if (r && !r.checked) r.click(); }
+  });
 
   /* =================== calendario de fechas de clase =================== */
   const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -141,11 +192,8 @@
   }
   $("#sedes-list").addEventListener("click", e => {
     const b = e.target.closest(".ver-fechas, .ver-horarios"); if (!b) return;
-    if (b.classList.contains("ver-fechas")) abrirFechas(b.dataset.k);
-    else {
-      const box = b.closest(".sede").querySelector(".sede-horarios"), abrir = box.hidden;
-      box.hidden = !abrir; b.textContent = "🕒 " + (abrir ? "Ocultar horarios y niveles" : "Ver horarios y niveles"); b.setAttribute("aria-expanded", abrir);
-    }
+    if (b.classList.contains("ver-fechas")) { horariosAbiertos = ""; abrirFechas(b.dataset.k); }
+    else abrirHorarios(b.dataset.k);
   });
   // Fotos de Drive: se prueba primero el enlace directo de Google y, si falla, la miniatura de Drive
   const fotoSrcs = (id, w) => [`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`];
@@ -157,6 +205,7 @@
   // Galería: se abre al tocar las fotos de la portada; flechas para pasar, y enlace a Instagram
   function abrirGaleria(desde) {
     const ids = $$("#hero-media .hero-foto").map(x => x.dataset.id); if (!ids.length) return;
+    horariosAbiertos = "";
     let i = Math.max(0, ids.indexOf(desde));
     $("#cal-title").textContent = "Fotos de nuestras clases";
     $("#cal-body").innerHTML = `<div class="galeria"><button type="button" class="gal-btn ant" aria-label="Foto anterior">‹</button><img class="gal-img" alt="Foto de clase"><button type="button" class="gal-btn sig" aria-label="Foto siguiente">›</button></div>
@@ -170,7 +219,7 @@
     A.galeria = mover; pinta(); $("#cal-modal").hidden = false; document.body.style.overflow = "hidden";
   }
   document.addEventListener("keydown", e => { if ($("#cal-modal").hidden || !$("#cal-body .galeria")) return; if (e.key === "ArrowRight") A.galeria(1); if (e.key === "ArrowLeft") A.galeria(-1); });
-  const cerrarCal = () => { $("#cal-modal").hidden = true; document.body.style.overflow = ""; };
+  const cerrarCal = () => { $("#cal-modal").hidden = true; document.body.style.overflow = ""; horariosAbiertos = ""; };
   $("#cal-close").addEventListener("click", cerrarCal);
   $("#cal-modal").addEventListener("click", e => { if (e.target.id === "cal-modal") cerrarCal(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#cal-modal").hidden) cerrarCal(); });
@@ -193,6 +242,7 @@
   function renderConocenos() { const b = $("#conocenos-btn"); if (b) b.hidden = !listaProfes().length; }
   function abrirConocenos() {
     const ps = listaProfes(); if (!ps.length) return;
+    horariosAbiertos = "";
     $("#cal-title").textContent = "Conoce a nuestros profesores";
     $("#cal-body").innerHTML = `<p class="hint">Ellos son los profesores de Mantarrayas.</p><div class="profes">${ps.map(p =>
       `<figure class="profe"><img alt="${esc(p.nombre)}" data-id="${esc(p.id)}"><figcaption><b>${esc(p.nombre)}</b>${p.sede ? `<span>${esc(p.sede)}</span>` : ""}</figcaption></figure>`).join("")}</div>`;
@@ -221,7 +271,7 @@
     if (tel.length < 10) { f.whatsapp.classList.add("invalid"); msg = msg || "El WhatsApp debe tener al menos 10 dígitos."; }
     if (!k || !cero) msg = msg || "Elige la sede y responde si inicia de cero.";
     if (msg) { err.textContent = msg; return; }
-    b.disabled = true; b.textContent = "Enviando…";
+    b.disabled = true; b.textContent = "Enviando, un momento…";
     try {
       const j = await (await fetch(urlDe(k), { method: "POST", body: JSON.stringify({ accion: "espera", sedeNombre: C.sedes[k].nombre, nombre: f.nombre.value.trim(), edad, cero, acudiente: f.acudiente.value.trim(), whatsapp: tel, web: f.web.value }) })).json();
       if (!j.ok) throw new Error(j.error);
@@ -234,7 +284,7 @@
   function renderCostos() {
     $("#costos-list").innerHTML = sedeKeys.map(k => {
       const s = C.sedes[k], cfg = CFG[k];
-      if (!cfg) return `<article class="pago-card"><h3>${esc(s.nombre)}</h3><p class="hint">${urlDe(k) ? "Cargando costos…" : "Escríbenos por WhatsApp para conocer los costos."}</p></article>`;
+      if (!cfg) return `<article class="pago-card"><h3>${esc(s.nombre)}</h3>${urlDe(k) ? cargandoHTML("Un momento, estamos trayendo los valores de esta sede…") : `<p class="hint">Escríbenos por WhatsApp para conocer los costos.</p>`}</article>`;
       const gen = cfg.costos.find(c => c.programa === "General");
       const otros = cfg.costos.filter(c => c.programa !== "General");
       return `<article class="pago-card"><h3>${esc(s.nombre)}</h3>
@@ -384,7 +434,7 @@
   function permitidos(card) {
     const k = sedeKey(), tipo = valOf(card, "tipo"), e = edadDe(valOf(card, "nacimiento"));
     if (!k) return { lista: [], ph: "Primero elige la sede (arriba)" };
-    if (!CFG[k]) return { lista: [], ph: urlDe(k) ? "Cargando horarios…" : "Sin horarios en línea" };
+    if (!CFG[k]) return { lista: [], ph: urlDe(k) ? "Un momento, cargando horarios…" : "Sin horarios en línea" };
     if (!tipo) return { lista: [], ph: "Primero responde si es la primera vez" };
     let ok;
     if (tipo === "nuevo") {
@@ -525,7 +575,7 @@
     };
     const manualBtn = `<button type="button" class="btn btn-ghost btn-sm llenar-manual">Llenar los datos a mano</button>`;
     const waBtn = `<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${wa(C.sedes[k].whatsapp, `Hola, vengo de la página web. Estoy inscribiendo a un alumno (documento ${doc}) en la ${C.sedes[k].nombre}, ya estuvo en el club pero no aparece su registro.`)}">Escribir por WhatsApp</a>`;
-    res.textContent = "Buscando…";
+    res.textContent = "Buscando al alumno, un momento…";
     try {
       let j = await q("documento");
       if (!j.encontrado) {
@@ -795,12 +845,12 @@
       for (let i = 0; i < cs.length; i++) {
         const c = cs[i], a = alumnoData(c), p = docsPedidos(c);
         if (enviados.has(a.documento)) continue;
-        btn.textContent = `Enviando ${i + 1} de ${cs.length}…`;
+        btn.textContent = cs.length > 1 ? `Enviando ${i + 1} de ${cs.length}… no cierres la página` : "Enviando… no cierres la página";
         const archivos = {}; if (pagoOpc !== "dia" && files.f_pago) archivos.f_pago = files.f_pago;
         const mi = montos().find(m => m.c === c);
         if (p.doc) archivos.f_doc = files[`a${c.dataset.id}_f_doc`];
         if (p.eps) archivos.f_eps = files[`a${c.dataset.id}_f_eps`];
-        const payload = { ...d, ...a, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), files: archivos, pagoInicial: mi ? textoPagoDe(mi) : "" };
+        const payload = { ...d, ...a, sedeNombre: sede.nombre, edad: edadDe(a.nacimiento), files: archivos, pagoInicial: mi ? textoPagoDe(mi) : "", pagoOpc };
         if (url) {
           const j = await (await fetch(url, { method: "POST", body: JSON.stringify(payload) })).json();
           if (j.lleno) { await cargarConfig(k); throw Object.assign(new Error("lleno"), { aviso: `${a.nombres}: el horario ${a.nivel} — ${a.horario} se llenó mientras completabas el formulario. Vuelve al paso 1 y elige otro horario.` }); }
@@ -857,14 +907,14 @@
     admBody.innerHTML = `<form class="adm-login" id="adm-login">
       <p class="hint">Entra con el usuario y la contraseña de la pestaña <b>Usuarios</b> del Libro Permanente (rol Administrador).</p>
       <div class="field"><label>Sede</label><select name="sede">${sedes.map(k => `<option value="${k}">${esc(C.sedes[k].nombre)}</option>`).join("")}</select></div>
-      <div class="field"><label>Usuario</label><div id="adm-usr"><select name="usuario" required><option value="">Cargando usuarios…</option></select></div></div>
+      <div class="field"><label>Usuario</label><div id="adm-usr"><select name="usuario" required><option value="">Un momento, cargando usuarios…</option></select></div></div>
       <div class="field"><label>Contraseña</label><div class="pass-wrap"><input name="clave" type="password" required autocomplete="current-password"><button type="button" class="pass-eye" aria-label="Mostrar contraseña" title="Mostrar contraseña">${OJO}</button></div></div>
       <p class="error">${esc(err || (sedes.length ? "" : "Primero configura appsScriptUrl en config.js."))}</p>
       <button class="btn btn-blue" type="submit">Entrar</button></form>`;
     const fl = $("#adm-login");
     async function cargarUsuarios() {
       const k = fl.sede.value, box = $("#adm-usr");
-      box.innerHTML = `<select name="usuario" required><option value="">Cargando usuarios…</option></select>`;
+      box.innerHTML = `<select name="usuario" required><option value="">Un momento, cargando usuarios…</option></select>`;
       try {
         const j = await (await fetch(urlDe(k) + "?accion=usuarios")).json();
         if (fl.sede.value !== k) return;
@@ -881,7 +931,7 @@
     });
     $("#adm-login").addEventListener("submit", async ev => {
       ev.preventDefault();
-      const f = ev.target, b = f.querySelector('button[type="submit"]'); b.disabled = true; b.textContent = "Entrando…";
+      const f = ev.target, b = f.querySelector('button[type="submit"]'); b.disabled = true; b.textContent = "Entrando, un momento…";
       A.sede = f.sede.value;
       try {
         const j = await admPost({ accion: "login", usuario: f.usuario.value, clave: f.clave.value });
@@ -1091,7 +1141,7 @@
       filas = filas.map(f => [f[0], f[1], f[2], f[3], Number(f[4] || 0), f[5]]);
     }
     if (!filas.length && A.tab !== "calendario") { msgEl.textContent = "No hay filas para guardar."; return; }
-    b.disabled = true; b.textContent = "Guardando…";
+    b.disabled = true; b.textContent = "Guardando cambios…";
     try {
       A.datos = await admPost({ accion: "guardar", token: A.token, seccion: A.tab, filas });
       admPanel("✓ Cambios guardados. La página ya muestra la información nueva.");
